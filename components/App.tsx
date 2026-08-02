@@ -26,6 +26,7 @@ export function App({
   const [comments, setComments] = useState<CommentMap>({});
   const [loading, setLoading] = useState(true);
   const [composing, setComposing] = useState(false);
+  const [showFlight, setShowFlight] = useState(false);
   const [lastSeenBaseline, setLastSeenBaseline] = useState<number>(Date.now());
 
   useEffect(() => {
@@ -60,13 +61,15 @@ export function App({
     }
   };
 
-  // Close the compose modal on Escape.
+  // Close whichever overlay is open on Escape.
   useEffect(() => {
-    if (!composing) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setComposing(false); };
+    if (!composing && !showFlight) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setComposing(false); setShowFlight(false); }
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [composing]);
+  }, [composing, showFlight]);
 
   return (
     <main className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col gap-5 px-4 py-6 sm:py-8">
@@ -82,6 +85,14 @@ export function App({
             className="btn-candy px-3.5 py-1.5 text-sm"
           >
             ✏️ note
+          </button>
+          <button
+            onClick={() => setShowFlight(true)}
+            aria-label="flight countdown"
+            title="flight countdown"
+            className="chip px-2.5 py-1.5 text-sm transition hover:bg-white/10"
+          >
+            ✈️
           </button>
           <button
             onClick={onLock}
@@ -100,8 +111,6 @@ export function App({
           </button>
         </div>
       </header>
-
-      <FlightCountdown />
 
       <div className="flex flex-1 flex-col justify-center py-2">
         {loading ? (
@@ -145,6 +154,27 @@ export function App({
               className="mx-auto mt-3 block font-body text-xs font-bold text-cream/70 underline underline-offset-4 hover:text-cream"
             >
               cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showFlight && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setShowFlight(false)}
+        >
+          <div className="animate-fade absolute inset-0 bg-black/60 backdrop-blur-sm" />
+          <div className="animate-rise relative z-10 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
+            <FlightCountdown />
+            <button
+              onClick={() => setShowFlight(false)}
+              aria-label="close"
+              className="absolute -right-2 -top-2 z-20 grid h-8 w-8 place-items-center rounded-full bg-cream font-body text-sm font-black text-ink shadow-lg transition hover:scale-110"
+            >
+              ✕
             </button>
           </div>
         </div>
