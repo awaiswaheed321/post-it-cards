@@ -1,7 +1,18 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { flightView, splitDuration, localLabel } from '@/lib/flight';
+import { flightView, splitDuration, formatInstant, US_TZ, PK_TZ, type Point } from '@/lib/flight';
+
+function Stop({ kind, point, align }: { kind: string; point: Point; align?: 'right' }) {
+  const right = align === 'right';
+  return (
+    <div className={right ? 'text-right' : ''}>
+      <div className="font-bold text-cream/70">{right ? `${point.code} ${kind}` : `${kind} ${point.code}`}</div>
+      <div className="mt-0.5 text-cream/45">🇺🇸 {formatInstant(point.iso, US_TZ)}</div>
+      <div className="text-cream/45">🇵🇰 {formatInstant(point.iso, PK_TZ)}</div>
+    </div>
+  );
+}
 
 function Unit({ value, label }: { value: number; label: string }) {
   return (
@@ -51,9 +62,9 @@ export function FlightCountdown() {
           <Unit value={seconds} label="sec" />
         </div>
 
-        <div className="mt-3 flex flex-col gap-1 border-t border-cream/10 pt-3 font-body text-[11px] text-cream/55 sm:flex-row sm:items-center sm:justify-between">
-          <span>🛫 {leg.takeoff.code} · {localLabel(leg.takeoff)}</span>
-          <span>🛬 {leg.landing.code} · {localLabel(leg.landing)}</span>
+        <div className="mt-3 grid grid-cols-2 gap-3 border-t border-cream/10 pt-3 font-body text-[11px]">
+          <Stop kind="🛫" point={leg.takeoff} />
+          <Stop kind="🛬" point={leg.landing} align="right" />
         </div>
       </div>
     </div>

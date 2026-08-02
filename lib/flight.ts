@@ -48,13 +48,20 @@ export function splitDuration(msLeft: number) {
   };
 }
 
-export function localLabel(p: Point): string {
-  return new Date(p.iso).toLocaleString('en-US', {
-    timeZone: p.tz,
+export const US_TZ = 'America/Chicago'; // Dallas
+export const PK_TZ = 'Asia/Karachi'; // Lahore
+
+export function formatInstant(iso: string, tz: string): string {
+  return new Date(iso).toLocaleString('en-US', {
+    timeZone: tz,
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
   });
+}
+
+export function localLabel(p: Point): string {
+  return formatInstant(p.iso, p.tz);
 }

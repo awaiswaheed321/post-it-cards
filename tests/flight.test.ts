@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  flightView, splitDuration, localLabel, msOf,
-  OUTBOUND, RETURN, type Leg,
+  flightView, splitDuration, localLabel, formatInstant, msOf,
+  US_TZ, PK_TZ, OUTBOUND, RETURN, type Leg,
 } from '../lib/flight';
 
 // Simple round-number test legs to fast-forward through every phase.
@@ -89,4 +89,22 @@ describe('real itinerary converts to the right local times', () => {
     expect(l).toContain('Sat'); expect(l).toContain('Sep 26');
     expect(l).toContain('3:40'); expect(l).toContain('PM');
   });
+
+});
+
+describe('every flight point shows both US and PK time', () => {
+  const cases = [
+    { name: 'outbound takeoff (DFW)', iso: OUTBOUND.takeoff.iso, us: ['Fri', 'Sep 4', '11:45', 'PM'], pk: ['Sat', 'Sep 5', '9:45', 'AM'] },
+    { name: 'outbound landing (LHE)', iso: OUTBOUND.landing.iso, us: ['Sat', 'Sep 5', '11:45', 'PM'], pk: ['Sun', 'Sep 6', '9:45', 'AM'] },
+    { name: 'return takeoff (LHE)', iso: RETURN.takeoff.iso, us: ['Fri', 'Sep 25', '5:10', 'PM'], pk: ['Sat', 'Sep 26', '3:10', 'AM'] },
+    { name: 'return landing (DFW)', iso: RETURN.landing.iso, us: ['Sat', 'Sep 26', '3:40', 'PM'], pk: ['Sun', 'Sep 27', '1:40', 'AM'] },
+  ];
+  for (const c of cases) {
+    it(c.name, () => {
+      const us = formatInstant(c.iso, US_TZ);
+      const pk = formatInstant(c.iso, PK_TZ);
+      for (const s of c.us) expect(us, `US: ${us}`).toContain(s);
+      for (const s of c.pk) expect(pk, `PK: ${pk}`).toContain(s);
+    });
+  }
 });
