@@ -10,6 +10,7 @@ import { encryptText } from '@/lib/crypto';
 import { notifyNewNote } from '@/lib/notify';
 import { Deck } from './Deck';
 import { Compose } from './Compose';
+import { FlightCountdown } from './FlightCountdown';
 
 export function App({
   user, encKey, onSignOut, onLock,
@@ -99,6 +100,8 @@ export function App({
           </button>
         </div>
       </header>
+
+      <FlightCountdown />
 
       <div className="flex flex-1 flex-col justify-center py-2">
         {loading ? (
