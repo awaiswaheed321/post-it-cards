@@ -86,14 +86,16 @@ export function App({
           >
             ✏️ note
           </button>
-          <button
+          {/* Flight countdown disabled — the trip (Sep 2026) is over.
+              To re-enable, uncomment this button (the modal + logic are still below). */}
+          {/* <button
             onClick={() => setShowFlight(true)}
             aria-label="flight countdown"
             title="flight countdown"
             className="chip px-2.5 py-1.5 text-sm transition hover:bg-white/10"
           >
             ✈️
-          </button>
+          </button> */}
           <button
             onClick={onLock}
             title="forget the phrase on this device"
