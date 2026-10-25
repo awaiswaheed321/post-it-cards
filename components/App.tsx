@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AuthUser, Note, UserProfile } from '@/lib/types';
-import { subscribeNotes, subscribeProfiles, createNote, setLastSeen } from '@/lib/notes';
+import { subscribeNotes, subscribeProfiles, createNote, setLastSeen, getNotesCount } from '@/lib/notes';
 import { subscribeReactions, setReaction, type ReactionMap } from '@/lib/reactions';
 import { subscribeComments, addComment, type CommentMap } from '@/lib/comments';
 import { unseenCount, otherPerson } from '@/lib/note-logic';
@@ -28,16 +28,39 @@ export function App({
   const [composing, setComposing] = useState(false);
   const [showFlight, setShowFlight] = useState(false);
   const [lastSeenBaseline, setLastSeenBaseline] = useState<number>(Date.now());
+  // Lazy-load the deck: only the newest `noteLimit` notes are fetched/decrypted;
+  // we pull in older batches as you approach them. `total` (a cheap count query)
+  // drives the "x / N" indicator without loading every card.
+  const [noteLimit, setNoteLimit] = useState(30);
+  const [total, setTotal] = useState(0);
 
+  // Notes: re-subscribe when the lazy-load window grows.
+  useEffect(() => {
+    const unsubNotes = subscribeNotes(encKey, noteLimit, (n) => { setNotes(n); setLoading(false); });
+    return () => unsubNotes();
+  }, [encKey, noteLimit]);
+
+  // Everything else: once per session.
   useEffect(() => {
     setLastSeenBaseline(Date.now());
-    const unsubNotes = subscribeNotes(encKey, (n) => { setNotes(n); setLoading(false); });
     const unsubProfiles = subscribeProfiles(setProfiles);
     const unsubReactions = subscribeReactions(encKey, setReactions);
     const unsubComments = subscribeComments(encKey, setComments);
     void setLastSeen(user.uid);
-    return () => { unsubNotes(); unsubProfiles(); unsubReactions(); unsubComments(); };
+    return () => { unsubProfiles(); unsubReactions(); unsubComments(); };
   }, [user.uid, encKey]);
+
+  // Keep the total count fresh — refetch whenever the newest note changes.
+  const newestId = notes[0]?.id;
+  useEffect(() => {
+    let alive = true;
+    void getNotesCount().then((c) => { if (alive) setTotal(c); }).catch(() => {});
+    return () => { alive = false; };
+  }, [newestId]);
+
+  const loadMore = useCallback(() => {
+    setNoteLimit((lim) => (notes.length >= lim && notes.length < total ? lim + 30 : lim));
+  }, [notes.length, total]);
 
   const unseen = useMemo(
     () => unseenCount(notes, user.uid, lastSeenBaseline),
@@ -127,8 +150,10 @@ export function App({
             comments={comments}
             myUid={user.uid}
             unseen={unseen}
+            total={total}
             onReact={onReact}
             onAddComment={(noteId, text) => addComment(noteId, user.uid, text, encKey)}
+            onNeedMore={loadMore}
           />
         )}
       </div>

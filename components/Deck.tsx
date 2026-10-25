@@ -17,16 +17,18 @@ const EMPTY_QUIPS = [
 ];
 
 export function Deck({
-  notes, profiles, reactions, comments, myUid, unseen, onReact, onAddComment,
+  notes, profiles, reactions, comments, myUid, unseen, total, onReact, onAddComment, onNeedMore,
 }: {
-  notes: Note[]; // newest first
+  notes: Note[]; // newest first (lazy-loaded window)
   profiles: UserProfile[];
   reactions: ReactionMap;
   comments: CommentMap;
   myUid: string;
   unseen: number;
+  total: number; // true total across all notes (for the x / N indicator)
   onReact: (noteId: string, emoji: string) => void;
   onAddComment: (noteId: string, text: string) => Promise<void>;
+  onNeedMore: () => void;
 }) {
   const [currentId, setCurrentId] = useState<string | null>(null);
   const foundIndex = currentId ? notes.findIndex((n) => n.id === currentId) : -1;
@@ -56,6 +58,11 @@ export function Deck({
   // Comments open/closed persists across card swipes (stays open if you left it open).
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [quip] = useState(() => EMPTY_QUIPS[Math.floor(Math.random() * EMPTY_QUIPS.length)]);
+
+  // Lazy-load: pull in older cards as we approach the end of the loaded window.
+  useEffect(() => {
+    if (safeIndex >= notes.length - 3) onNeedMore();
+  }, [safeIndex, notes.length, onNeedMore]);
 
   if (notes.length === 0) {
     return (
@@ -254,7 +261,7 @@ export function Deck({
           ← older
         </button>
         <span className="min-w-[3.5rem] text-center font-hand text-lg font-normal text-creamdim">
-          {safeIndex + 1} / {notes.length}
+          {safeIndex + 1} / {Math.max(total, notes.length)}
         </span>
         <button
           onClick={() => go(safeIndex - 1)}

@@ -1,6 +1,6 @@
 import { collection, addDoc, onSnapshot, orderBy, query, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { db } from './firebase';
-import { decryptText, encryptText } from './crypto';
+import { createDecryptor, encryptText } from './crypto';
 
 export interface Comment {
   id: string;
@@ -21,6 +21,7 @@ function toMillis(value: unknown): number {
 
 export function subscribeComments(key: CryptoKey, cb: (map: CommentMap) => void): () => void {
   const q = query(collection(db, 'comments'), orderBy('createdAt', 'asc'));
+  const dec = createDecryptor(key);
   let generation = 0;
   return onSnapshot(q, (snap) => {
     const seq = ++generation;
@@ -29,7 +30,7 @@ export function subscribeComments(key: CryptoKey, cb: (map: CommentMap) => void)
         const data = d.data();
         if (typeof data.cipher !== 'string' || typeof data.iv !== 'string') return null;
         try {
-          const text = await decryptText(key, { ct: data.cipher, iv: data.iv });
+          const text = await dec.decrypt({ ct: data.cipher, iv: data.iv });
           return {
             id: d.id,
             noteId: data.noteId as string,
@@ -43,6 +44,7 @@ export function subscribeComments(key: CryptoKey, cb: (map: CommentMap) => void)
       }),
     ).then((entries) => {
       if (seq !== generation) return;
+      dec.prune(new Set(snap.docs.map((d) => d.data().cipher).filter((c): c is string => typeof c === 'string')));
       const map: CommentMap = {};
       for (const c of entries) {
         if (!c) continue;

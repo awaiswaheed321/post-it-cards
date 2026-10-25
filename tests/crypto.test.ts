@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   deriveKey, encryptText, decryptText, makeVerifier, checkVerifier,
-  exportKeyB64, importKeyB64, randomSaltB64,
+  exportKeyB64, importKeyB64, randomSaltB64, createDecryptor,
 } from '../lib/crypto';
 
 describe('crypto', () => {
@@ -48,5 +48,18 @@ describe('crypto', () => {
     const c = await encryptText(key, 'roundtrip');
     const reimported = await importKeyB64(await exportKeyB64(key));
     expect(await decryptText(reimported, c)).toBe('roundtrip');
+  });
+
+  it('createDecryptor returns correct plaintext and prunes safely', async () => {
+    const key = await deriveKey('pw', randomSaltB64());
+    const dec = createDecryptor(key);
+    const a = await encryptText(key, 'alpha');
+    const b = await encryptText(key, 'beta');
+    expect(await dec.decrypt(a)).toBe('alpha');
+    expect(await dec.decrypt(a)).toBe('alpha'); // cache hit path
+    expect(await dec.decrypt(b)).toBe('beta');
+    dec.prune(new Set([a.ct])); // keep only a
+    expect(await dec.decrypt(a)).toBe('alpha'); // cached, still correct
+    expect(await dec.decrypt(b)).toBe('beta'); // re-decrypts correctly after prune
   });
 });

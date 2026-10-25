@@ -64,6 +64,27 @@ export async function decryptText(key: CryptoKey, cipher: Cipher): Promise<strin
   return dec.decode(ptBuf);
 }
 
+// A per-subscription decryptor that memoizes ciphertext → plaintext, so each
+// Firestore snapshot only decrypts NEW documents instead of the whole collection
+// every time (the main cause of jank as the note count grows). The cache lives
+// only as long as the subscription (closure), so locking still clears everything.
+export function createDecryptor(key: CryptoKey) {
+  const cache = new Map<string, string>();
+  return {
+    async decrypt(cipher: Cipher): Promise<string> {
+      const hit = cache.get(cipher.ct);
+      if (hit !== undefined) return hit;
+      const text = await decryptText(key, cipher);
+      cache.set(cipher.ct, text);
+      return text;
+    },
+    // Drop cached entries no longer present, so the cache stays bounded.
+    prune(keep: Set<string>): void {
+      for (const ct of cache.keys()) if (!keep.has(ct)) cache.delete(ct);
+    },
+  };
+}
+
 // A verifier lets a second device confirm it derived the *same* key (correct
 // passphrase) without the server ever seeing the passphrase or key.
 export async function makeVerifier(key: CryptoKey): Promise<Cipher> {
