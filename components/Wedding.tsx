@@ -157,7 +157,15 @@ function SideBoards({ side, onPick, sub }: { side: Side; onPick: (s: Side) => vo
   );
 }
 
-export function Wedding({ user, encKey, onClose }: { user: AuthUser; encKey: CryptoKey; onClose: () => void }) {
+export function Wedding({
+  user, encKey, onClose, onLock, onSignOut,
+}: {
+  user: AuthUser;
+  encKey: CryptoKey;
+  onClose: () => void;
+  onLock: () => void;
+  onSignOut: () => void;
+}) {
   const [items, setItems] = useState<PlanItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [side, setSide] = useState<Side>('together');
@@ -263,7 +271,14 @@ export function Wedding({ user, encKey, onClose }: { user: AuthUser; encKey: Cry
               <Icon name="back" className="h-4 w-4" /> Notes
             </button>
             <h1 className="font-sign text-2xl leading-none">Our shaadi</h1>
-            <span className="w-16" aria-hidden />
+            <div className="flex items-center">
+              <button onClick={onLock} aria-label="lock" title="Forget the phrase on this device" className="grid h-9 w-9 place-items-center rounded-md text-white/90 hover:bg-white/10">
+                <Icon name="lock" />
+              </button>
+              <button onClick={onSignOut} aria-label="sign out" title="Sign out" className="-mr-2 grid h-9 w-9 place-items-center rounded-md text-white/90 hover:bg-white/10">
+                <Icon name="signout" />
+              </button>
+            </div>
           </div>
           {loading ? (
             <div className="mt-3 h-[9.25rem] rounded-xl border-[3px] border-haldi/50 bg-truckdeep/70" aria-hidden />

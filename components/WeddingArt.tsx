@@ -67,7 +67,7 @@ export function Phool({ petal = '#F6B800', centre = '#1FA34A', className = '' }:
 
 const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
 
-export type IconName = 'tasks' | 'events' | 'budget' | 'guests' | 'back' | 'close' | 'plus' | 'minus' | 'note' | 'dish';
+export type IconName = 'tasks' | 'events' | 'budget' | 'guests' | 'back' | 'close' | 'plus' | 'minus' | 'note' | 'dish' | 'lock' | 'signout';
 
 export function Icon({ name, className = 'h-5 w-5' }: { name: IconName; className?: string }) {
   return (
@@ -81,6 +81,8 @@ export function Icon({ name, className = 'h-5 w-5' }: { name: IconName; classNam
       {name === 'plus' && <path d="M12 5v14M5 12h14" />}
       {name === 'minus' && <path d="M5 12h14" />}
       {name === 'note' && (<><path d="M6 4h9l3 3v13H6z" /><path d="M9 10h6M9 13.5h6M9 17h3.5" /></>)}
+      {name === 'lock' && (<><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /><path d="M12 15v2" /></>)}
+      {name === 'signout' && (<><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" /><path d="M10 8l-4 4 4 4M6 12h9" /></>)}
       {name === 'dish' && (<><path d="M4 15a8 8 0 0 1 16 0z" /><path d="M3 17.5h18M12 7v-1.5" /></>)}
     </svg>
   );

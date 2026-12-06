@@ -132,7 +132,17 @@ export function App({
     <>
     {showWedding && (
       <ViewTransition default="none" enter={{ 'planner-open': 'planner-in', default: 'none' }} exit={{ 'planner-close': 'planner-out', default: 'none' }}>
-        <Wedding user={user} encKey={encKey} onClose={closePlanner} />
+        <Wedding
+          user={user}
+          encKey={encKey}
+          onClose={closePlanner}
+          onLock={onLock} // unlocking lands back in the planner (#shaadi stays)
+          onSignOut={() => {
+            // Next sign-in starts on the notes, not the planner.
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            onSignOut();
+          }}
+        />
       </ViewTransition>
     )}
     {/* Kept mounted while the planner is open, so the deck keeps its place. */}
