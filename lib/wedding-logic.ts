@@ -22,11 +22,13 @@ interface Base {
   order: number; // sort key within its list (seed index, or Date.now() when added)
 }
 
-export interface TaskData extends Base { kind: 'task'; phase: Phase; title: string; done: boolean }
+// `notes` is free text: reminders, who to call, what was agreed.
+export interface TaskData extends Base { kind: 'task'; phase: Phase; title: string; done: boolean; notes: string }
 export interface ExpenseData extends Base { kind: 'expense'; title: string; estimate: number; paid: number }
 export interface GuestData extends Base { kind: 'guest'; name: string; heads: number; rsvp: Rsvp }
 // `date` is a local "YYYY-MM-DDTHH:mm" string (or '' until picked).
-export interface EventData extends Base { kind: 'event'; title: string; date: string; venue: string }
+// `menu` is the food served at the event, one dish per entry.
+export interface EventData extends Base { kind: 'event'; title: string; date: string; venue: string; menu: string[] }
 // The tentative wedding window, before exact event dates are fixed. One per plan.
 // Dates are local "YYYY-MM-DD"; `likely` is your best guess inside the window.
 export interface TargetData extends Base { kind: 'target'; from: string; to: string; likely: string; note: string }
@@ -145,13 +147,14 @@ export function parsePlanData(json: string): PlanData | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   if (!SIDES.includes(r.side as Side) || typeof r.order !== 'number') return null;
+  // Fields added later (task notes, event menu) default when an older doc lacks them.
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
   const str = (v: unknown) => (typeof v === 'string' ? v : '');
   const base = { side: r.side as Side, order: r.order };
   switch (r.kind) {
     case 'task':
       if (!PHASES.some((p) => p.key === r.phase)) return null;
-      return { ...base, kind: 'task', phase: r.phase as Phase, title: str(r.title), done: r.done === true };
+      return { ...base, kind: 'task', phase: r.phase as Phase, title: str(r.title), done: r.done === true, notes: str(r.notes) };
     case 'expense':
       return { ...base, kind: 'expense', title: str(r.title), estimate: num(r.estimate), paid: num(r.paid) };
     case 'guest':
@@ -160,7 +163,10 @@ export function parsePlanData(json: string): PlanData | null {
         rsvp: r.rsvp === 'yes' || r.rsvp === 'no' ? r.rsvp : 'pending',
       };
     case 'event':
-      return { ...base, kind: 'event', title: str(r.title), date: str(r.date), venue: str(r.venue) };
+      return {
+        ...base, kind: 'event', title: str(r.title), date: str(r.date), venue: str(r.venue),
+        menu: Array.isArray(r.menu) ? r.menu.filter((d): d is string => typeof d === 'string' && d.trim() !== '') : [],
+      };
     case 'target':
       return { ...base, kind: 'target', from: str(r.from), to: str(r.to), likely: str(r.likely), note: str(r.note) };
     default:
@@ -170,4 +176,12 @@ export function parsePlanData(json: string): PlanData | null {
 
 export function formatRupees(n: number): string {
   return `Rs ${Math.round(n).toLocaleString('en-PK')}`;
+}
+
+// Short form for totals, the way amounts are said: "Rs 12 lakh", "Rs 1.25 crore".
+export function rupeesShort(n: number): string {
+  const trim = (x: number) => String(Number(x.toFixed(2)));
+  if (n >= 10_000_000) return `Rs ${trim(n / 10_000_000)} crore`;
+  if (n >= 100_000) return `Rs ${trim(n / 100_000)} lakh`;
+  return formatRupees(n);
 }

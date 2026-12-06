@@ -7,24 +7,22 @@ import {
   SIDES, currentPhase, dayTime, eventTime, nextEvent, ofKind, progress, sortEvents, weddingDate,
   type PlanData, type PlanItem, type Side, type Target, type WeddingEvent,
 } from '@/lib/wedding-logic';
-import { WeddingSheet, SIDE_COLOR, SIDE_LABEL } from './WeddingSheet';
-import { Budget, Checklist, Guests } from './WeddingLists';
+import { WeddingSheet, SIDE_COLOR, SIDE_LABEL, SIDE_ON } from './WeddingSheet';
+import { Budget, Checklist, Events, Guests } from './WeddingLists';
+import { Icon, Jhalar, Phool, type IconName } from './WeddingArt';
 
-type Tab = 'checklist' | 'budget' | 'guests';
-const TABS: { key: Tab; label: string }[] = [
-  { key: 'checklist', label: 'Checklist' },
-  { key: 'budget', label: 'Budget' },
-  { key: 'guests', label: 'Guests' },
+type Tab = 'tasks' | 'events' | 'budget' | 'guests';
+const TABS: { key: Tab; label: string; icon: IconName }[] = [
+  { key: 'tasks', label: 'Tasks', icon: 'tasks' },
+  { key: 'events', label: 'Events', icon: 'events' },
+  { key: 'budget', label: 'Budget', icon: 'budget' },
+  { key: 'guests', label: 'Guests', icon: 'guests' },
 ];
 
 const SIDE_KEY = 'wedding:side';
+const TAB_KEY = 'wedding:tab';
 
-function formatWhen(t: number): string {
-  const d = new Date(t);
-  return `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
-}
-
-const shortDay = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const time = (t: number) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 const longDay = (t: number) => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
 // "13 – 31 Mar 2027", "28 Feb – 6 Mar 2027", "20 Dec 2026 – 3 Jan 2027".
@@ -47,16 +45,8 @@ function useNow(): number | null {
   return now;
 }
 
-function BigNumber({ value, unit }: { value: number; unit: string }) {
-  return (
-    <div className="flex items-baseline justify-center gap-3">
-      <span className="font-serif text-[5.5rem] leading-none tabular-nums text-cream sm:text-[6.5rem]">{value}</span>
-      <span className="font-serif text-2xl text-cream/70">{unit}</span>
-    </div>
-  );
-}
-
-function Countdown({
+// The painted name board in the header: days to go, and to what.
+function Plaque({
   now, events, target, onPickDate, onEditTarget,
 }: {
   now: number | null;
@@ -65,96 +55,104 @@ function Countdown({
   onPickDate: () => void;
   onEditTarget: () => void;
 }) {
-  if (now === null) return <div className="h-28" />;
+  let body: React.ReactNode = null;
+  let onClick: (() => void) | undefined;
 
-  const next = nextEvent(events, now);
-  const anyDated = events.some((e) => eventTime(e.date) !== null);
+  if (now !== null) {
+    const next = nextEvent(events, now);
+    const anyDated = events.some((e) => eventTime(e.date) !== null);
+    const likely = target ? dayTime(target.likely) ?? dayTime(target.from) : null;
 
-  // No exact dates yet: count toward the tentative target instead.
-  const likely = target ? dayTime(target.likely) ?? dayTime(target.from) : null;
-  if (!anyDated && target && likely !== null && likely > now) {
-    const from = dayTime(target.from);
-    const to = dayTime(target.to);
-    const days = Math.ceil((likely - now) / 86_400_000);
-    return (
-      <div className="py-2 text-center">
-        <BigNumber value={days} unit={days === 1 ? 'day' : 'days'} />
-        <p className="mt-1 font-body text-sm text-cream/70">
-          until the shaadi, if it&rsquo;s <span className="font-bold text-marigold">{longDay(likely)}</span>
-        </p>
-        <button onClick={onEditTarget} className="mt-1.5 font-body text-xs leading-relaxed text-cream/45 hover:text-cream/70">
-          <span className="underline decoration-cream/20 underline-offset-4">
+    if (!anyDated && target && likely !== null && likely > now) {
+      // No exact dates yet: count toward the tentative target instead.
+      const from = dayTime(target.from);
+      const to = dayTime(target.to);
+      const days = Math.ceil((likely - now) / 86_400_000);
+      onClick = onEditTarget;
+      body = (
+        <>
+          <Count n={days} unit={days === 1 ? 'day' : 'days'} />
+          <p className="mt-1 text-[17px] font-bold">until the shaadi, if it&rsquo;s {longDay(likely)}</p>
+          <p className="text-sm text-white/85">
             Aiming for {from !== null && to !== null ? rangeLabel(from, to) : 'a date'}
-          </span>
-          {target.note && <span className="block">{target.note}</span>}
-        </button>
-      </div>
-    );
+            {target.note && <span className="block">{target.note}</span>}
+          </p>
+        </>
+      );
+    } else if (next) {
+      const ms = eventTime(next.date)! - now;
+      const days = Math.floor(ms / 86_400_000);
+      const hours = Math.floor((ms % 86_400_000) / 3_600_000);
+      const minutes = Math.floor((ms % 3_600_000) / 60_000);
+      onClick = () => onPickDate();
+      body = (
+        <>
+          {days > 0
+            ? <Count n={days} unit={days === 1 ? 'day' : 'days'} />
+            : <Count n={hours} unit={`hr ${minutes} min`} />}
+          <p className="mt-1 text-[17px] font-bold">until the {next.title}</p>
+          <p className="text-sm text-white/85">
+            {longDay(eventTime(next.date)!)} at {time(eventTime(next.date)!)}{next.venue ? `, ${next.venue}` : ''}
+          </p>
+        </>
+      );
+    } else {
+      onClick = target ? onPickDate : onEditTarget;
+      body = (
+        <>
+          <p className="font-sign text-4xl leading-tight text-haldi">{anyDated ? 'Shaadi Mubarak!' : 'When’s the big day?'}</p>
+          {!anyDated && <p className="mt-1 text-sm font-bold underline underline-offset-4">{target ? 'Set a date on your first event' : 'Set a target date'} to start the countdown</p>}
+        </>
+      );
+    }
   }
 
-  if (!next) {
-    return (
-      <div className="py-4 text-center">
-        <p className="font-serif text-3xl leading-tight text-cream">{anyDated ? 'Shaadi Mubarak!' : 'When’s the big day?'}</p>
-        {!anyDated && (
-          <button onClick={target ? onPickDate : onEditTarget} className="mt-3 font-body text-sm font-bold text-marigold underline underline-offset-4">
-            {target ? 'Set a date on your first event to start the countdown' : 'Set a target date to start the countdown'}
-          </button>
-        )}
-      </div>
-    );
-  }
-
-  const ms = eventTime(next.date)! - now;
-  const days = Math.floor(ms / 86_400_000);
-  const hours = Math.floor((ms % 86_400_000) / 3_600_000);
-  const minutes = Math.floor((ms % 3_600_000) / 60_000);
-
+  const Board = onClick ? 'button' : 'div';
   return (
-    <div className="py-2 text-center">
-      <BigNumber
-        value={days > 0 ? days : hours}
-        unit={days > 0 ? (days === 1 ? 'day' : 'days') : (hours === 1 ? 'hour' : 'hours')}
-      />
-      <p className="mt-1 font-body text-sm text-cream/70">
-        {days > 0 && hours > 0 ? `and ${hours} hr ${minutes} min ` : `and ${minutes} min `}
-        until the <span className="font-bold" style={{ color: SIDE_COLOR[next.side] }}>{next.title}</span>
-      </p>
-      <p className="mt-0.5 font-body text-xs text-cream/45">
-        {formatWhen(eventTime(next.date)!)}{next.venue ? `, ${next.venue}` : ''}
-      </p>
-    </div>
+    <Board
+      onClick={onClick}
+      className="relative mt-3 block w-full rounded-xl border-[3px] border-haldi bg-truckdeep px-4 pb-3 pt-2 text-left text-white shadow-[inset_0_0_0_3px_#B81E33,inset_0_0_0_5px_rgba(246,184,0,0.45)]"
+    >
+      {/* rivets, as on a painted board */}
+      <span className="absolute -left-[7px] top-1/2 h-3 w-3 -translate-y-1/2 rounded-full bg-haldi" aria-hidden />
+      <span className="absolute -right-[7px] top-1/2 h-3 w-3 -translate-y-1/2 rounded-full bg-haldi" aria-hidden />
+      <Phool className="absolute right-3 top-3 h-7 w-7" />
+      <Phool className="absolute right-10 top-5 h-4 w-4" petal="#E0306F" centre="#F6B800" />
+      <div className="min-h-[6.5rem]">{body}</div>
+    </Board>
   );
 }
 
-function EventStrip({ events, onEdit, onAdd }: { events: WeddingEvent[]; onEdit: (e: WeddingEvent) => void; onAdd: () => void }) {
+function Count({ n, unit }: { n: number; unit: string }) {
   return (
-    <div className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
-      <ol className="flex gap-2">
-        {sortEvents(events).map((e) => {
-          const t = eventTime(e.date);
-          const past = t !== null && t < Date.now();
-          return (
-            <li key={e.id} className="shrink-0">
-              <button
-                onClick={() => onEdit(e)}
-                className={`w-[6.5rem] rounded-2xl border border-cream/10 bg-black/20 px-3 py-2.5 text-left transition hover:border-cream/25 ${past ? 'opacity-45' : ''}`}
-                style={{ borderTopColor: SIDE_COLOR[e.side], borderTopWidth: 3 }}
-              >
-                <div className="truncate font-serif text-base text-cream">{e.title}</div>
-                <div className="mt-0.5 font-body text-[11px] font-bold text-cream/50">
-                  {t !== null ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'Add date'}
-                </div>
-              </button>
-            </li>
-          );
-        })}
-        <li className="shrink-0">
-          <button onClick={onAdd} aria-label="Add event" className="grid h-full min-h-[3.75rem] w-12 place-items-center rounded-2xl border border-dashed border-cream/20 font-body text-lg text-cream/50 transition hover:text-cream">
-            +
+    <p className="flex items-baseline gap-2">
+      <span className="font-sign text-[4rem] leading-[0.95] tabular-nums text-haldi">{n}</span>
+      <span className="text-lg font-extrabold">{unit}</span>
+    </p>
+  );
+}
+
+// Bride left, Together centre, Groom right; only the side you're on is painted.
+function SideBoards({ side, onPick, sub }: { side: Side; onPick: (s: Side) => void; sub: (s: Side) => string }) {
+  return (
+    <div role="group" aria-label="Whose list" className="grid grid-cols-3 gap-2">
+      {SIDES.map((s) => {
+        const on = s === side;
+        return (
+          <button
+            key={s}
+            onClick={() => onPick(s)}
+            aria-pressed={on}
+            className="rounded-lg border-2 px-3 py-2 text-left transition"
+            style={on
+              ? { backgroundColor: SIDE_COLOR[s], borderColor: SIDE_COLOR[s], color: SIDE_ON[s] }
+              : { backgroundColor: '#fff', borderColor: '#D5D8DE', color: '#14213D' }}
+          >
+            <span className="block text-[15px] font-extrabold leading-tight">{SIDE_LABEL[s]}</span>
+            <span className="block text-xs font-semibold tabular-nums" style={{ opacity: on ? 0.9 : 0.75 }}>{sub(s)}</span>
           </button>
-        </li>
-      </ol>
+        );
+      })}
     </div>
   );
 }
@@ -163,7 +161,7 @@ export function Wedding({ user, encKey, onClose }: { user: AuthUser; encKey: Cry
   const [items, setItems] = useState<PlanItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [side, setSide] = useState<Side>('together');
-  const [tab, setTab] = useState<Tab>('checklist');
+  const [tab, setTab] = useState<Tab>('tasks');
   const [sheet, setSheet] = useState<PlanData | PlanItem | null>(null);
   const [error, setError] = useState('');
 
@@ -171,11 +169,18 @@ export function Wedding({ user, encKey, onClose }: { user: AuthUser; encKey: Cry
     try {
       const saved = localStorage.getItem(SIDE_KEY) as Side | null;
       if (saved && SIDES.includes(saved)) setSide(saved);
-    } catch { /* storage unavailable — keep default */ }
+      const savedTab = localStorage.getItem(TAB_KEY) as Tab | null;
+      if (savedTab && TABS.some((t) => t.key === savedTab)) setTab(savedTab);
+    } catch { /* storage unavailable — keep defaults */ }
   }, []);
   const pickSide = (s: Side) => {
     setSide(s);
     try { localStorage.setItem(SIDE_KEY, s); } catch { /* ignore */ }
+  };
+  const pickTab = (t: Tab) => {
+    setTab(t);
+    window.scrollTo({ top: 0 });
+    try { localStorage.setItem(TAB_KEY, t); } catch { /* ignore */ }
   };
 
   useEffect(() => {
@@ -183,6 +188,23 @@ export function Wedding({ user, encKey, onClose }: { user: AuthUser; encKey: Cry
     void seedPlanOnce(user.uid, encKey).catch((err) => console.error('seed failed', err));
     return subscribePlan(encKey, (next) => { setItems(next); setLoading(false); });
   }, [user.uid, encKey]);
+
+  // Paint the phone's status bar truck red while the planner is open.
+  useEffect(() => {
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    const created = !meta;
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'theme-color';
+      document.head.appendChild(meta);
+    }
+    const before = meta.content;
+    meta.content = '#D7263D';
+    return () => {
+      if (created) meta.remove();
+      else meta.content = before;
+    };
+  }, []);
 
   // Esc closes the sheet first, then the planner.
   useEffect(() => {
@@ -227,93 +249,92 @@ export function Wedding({ user, encKey, onClose }: { user: AuthUser; encKey: Cry
   const save = (item: PlanData | PlanItem) => ('id' in item ? update(item) : add(item));
   const order = () => Date.now();
 
+  const from = target ? dayTime(target.from) : null;
+  const to = target ? dayTime(target.to) : null;
+  const likely = target ? dayTime(target.likely) : null;
+
   return (
-    <main className="wedding mx-auto flex min-h-[100dvh] w-full max-w-md flex-col gap-6 px-4 pb-16 pt-6 sm:pt-8">
-      <header className="flex items-center justify-between gap-2">
-        <button onClick={onClose} className="chip px-3 py-1.5 font-body text-xs font-bold text-cream/80 transition hover:bg-white/10 hover:text-cream">
-          ← Notes
-        </button>
-        <h1 className="font-serif text-2xl text-cream">Our shaadi</h1>
-        <span className="w-[4.5rem]" aria-hidden />
-      </header>
-
-      {error && (
-        <button onClick={() => setError('')} className="rounded-2xl border border-rani/40 bg-rani/10 px-4 py-2 text-left font-body text-xs font-bold text-rani" role="alert">
-          {error} <span className="text-rani/60">(dismiss)</span>
-        </button>
-      )}
-
-      {loading ? (
-        <div className="grid flex-1 place-items-center font-serif text-3xl text-cream/45">
-          <span className="animate-sway">loading…</span>
-        </div>
-      ) : (
-        <>
-          <section aria-label="Countdown and events" className="space-y-4">
-            <Countdown
+    // Sits above the notes app's fixed glow layer, which would otherwise tint the page.
+    <div className="wedding tk-ground relative z-10 min-h-[100dvh]">
+      <header className="bg-truck text-white">
+        <div className="mx-auto w-full max-w-md px-4 pb-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
+          <div className="flex items-center justify-between">
+            <button onClick={onClose} className="-ml-2 flex items-center gap-1 rounded-md px-2 py-1.5 text-sm font-bold text-white/90 hover:bg-white/10">
+              <Icon name="back" className="h-4 w-4" /> Notes
+            </button>
+            <h1 className="font-sign text-2xl leading-none">Our shaadi</h1>
+            <span className="w-16" aria-hidden />
+          </div>
+          {loading ? (
+            <div className="mt-3 h-[9.25rem] rounded-xl border-[3px] border-haldi/50 bg-truckdeep/70" aria-hidden />
+          ) : (
+            <Plaque
               now={now}
               events={events}
               target={target}
-              onPickDate={() => { const first = sortEvents(events)[0]; if (first) setSheet(first); }}
+              onPickDate={() => {
+                const next = now !== null ? nextEvent(events, now) : null;
+                const first = next ?? sortEvents(events)[0];
+                if (first) setSheet(first);
+              }}
               onEditTarget={editTarget}
             />
-            <EventStrip
-              events={events}
-              onEdit={setSheet}
-              onAdd={() => setSheet({ kind: 'event', side: 'together', title: '', date: '', venue: '', order: order() })}
-            />
-          </section>
+          )}
+        </div>
+      </header>
+      <Jhalar />
 
-          <nav aria-label="Whose list" className="grid grid-cols-3 gap-2">
-            {SIDES.map((s) => {
-              const { done, total } = progress(tasks, s);
-              const on = s === side;
-              return (
-                <button
-                  key={s}
-                  onClick={() => pickSide(s)}
-                  aria-pressed={on}
-                  className="rounded-2xl border px-2 py-2.5 text-center transition"
-                  style={on
-                    ? { backgroundColor: SIDE_COLOR[s], borderColor: SIDE_COLOR[s], color: '#2a1322' }
-                    : { borderColor: 'rgba(251,233,220,0.14)', color: '#FBE9DC' }}
-                >
-                  <div className="font-serif text-lg leading-tight">{SIDE_LABEL[s]}</div>
-                  <div className={`font-body text-[11px] font-bold tabular-nums ${on ? 'opacity-70' : 'opacity-50'}`}>
-                    {done}/{total} done
-                  </div>
-                  <div className="mx-auto mt-1.5 h-1 w-3/4 overflow-hidden rounded-full" style={{ backgroundColor: on ? 'rgba(42,19,34,0.18)' : 'rgba(251,233,220,0.1)' }}>
-                    <div className="h-full rounded-full" style={{ width: `${total ? (done / total) * 100 : 0}%`, backgroundColor: on ? '#2a1322' : SIDE_COLOR[s] }} />
-                  </div>
-                </button>
-              );
-            })}
-          </nav>
+      <main className="mx-auto w-full max-w-md px-4 pb-32 pt-4">
+        {error && (
+          <button onClick={() => setError('')} className="mb-4 w-full rounded-lg border-2 border-truck bg-white px-4 py-2 text-left text-sm font-bold text-truck" role="alert">
+            {error} <span className="font-semibold text-[#5A6275]">(dismiss)</span>
+          </button>
+        )}
 
-          <div role="tablist" className="flex gap-5 border-b border-cream/10">
-            {TABS.map((t) => (
-              <button
-                key={t.key}
-                role="tab"
-                aria-selected={t.key === tab}
-                onClick={() => setTab(t.key)}
-                className={`-mb-px border-b-2 pb-2 font-body text-sm font-bold transition ${t.key === tab ? 'text-cream' : 'border-transparent text-cream/45 hover:text-cream/75'}`}
-                style={t.key === tab ? { borderColor: SIDE_COLOR[side] } : undefined}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+        {loading ? (
+          <p className="py-16 text-center font-sign text-2xl text-[#5A6275]">Loading your plan…</p>
+        ) : (
+          <div className="space-y-6">
+            {tab !== 'events' && (
+              <SideBoards
+                side={side}
+                onPick={pickSide}
+                sub={(s) => {
+                  if (tab === 'tasks') { const { done, total } = progress(tasks, s); return `${done} of ${total} done`; }
+                  if (tab === 'guests') return `${guests.filter((g) => g.side === s).reduce((n, g) => n + g.heads, 0)} invited`;
+                  { const n = expenses.filter((e) => e.side === s).length; return `${n} ${n === 1 ? 'cost' : 'costs'}`; }
+                }}
+              />
+            )}
 
-          <div role="tabpanel">
-            {tab === 'checklist' && (
+            {tab === 'tasks' && (
               <Checklist
                 tasks={tasks}
                 side={side}
                 phaseNow={phaseNow}
                 onToggle={(t) => void update({ ...t, done: !t.done }).catch(fail('update that task'))}
                 onEdit={setSheet}
-                onAdd={(phase, title) => add({ kind: 'task', side, phase, title, done: false, order: order() }).catch(fail('add that task'))}
+                onAdd={(phase, title) => add({ kind: 'task', side, phase, title, done: false, notes: '', order: order() }).catch(fail('add that task'))}
+              />
+            )}
+            {tab === 'events' && (
+              <Events
+                events={events}
+                onEdit={setSheet}
+                onAdd={() => setSheet({ kind: 'event', side: 'together', title: '', date: '', venue: '', menu: [], order: order() })}
+                window={(
+                  <button onClick={editTarget} className="flex w-full items-center justify-between gap-3 rounded-lg border-2 border-dashed border-ink/40 bg-white px-4 py-3 text-left">
+                    <span>
+                      <span className="block text-sm font-bold text-[#5A6275]">Shaadi window</span>
+                      <span className="block text-base font-extrabold">
+                        {from !== null && to !== null ? rangeLabel(from, to) : 'Not set yet'}
+                      </span>
+                      {likely !== null && <span className="block text-sm">Most likely {longDay(likely)}</span>}
+                      {target?.note && <span className="block text-sm" style={{ color: '#5A6275' }}>{target.note}</span>}
+                    </span>
+                    <span className="shrink-0 text-sm font-bold text-mor">Change</span>
+                  </button>
+                )}
               />
             )}
             {tab === 'budget' && (
@@ -334,8 +355,29 @@ export function Wedding({ user, encKey, onClose }: { user: AuthUser; encKey: Cry
               />
             )}
           </div>
-        </>
-      )}
+        )}
+      </main>
+
+      <nav aria-label="Planner" className="fixed inset-x-0 bottom-0 z-40 bg-ink pb-[env(safe-area-inset-bottom)] text-white">
+        <div className="tk-stripes h-1.5" aria-hidden />
+        <div className="mx-auto grid max-w-md grid-cols-4">
+          {TABS.map((t) => {
+            const on = t.key === tab;
+            return (
+              <button
+                key={t.key}
+                onClick={() => pickTab(t.key)}
+                aria-current={on ? 'page' : undefined}
+                className={`flex flex-col items-center gap-0.5 pb-2.5 pt-2 text-xs font-bold transition ${on ? 'text-haldi' : 'text-white/80 hover:text-white'}`}
+              >
+                <span className={`mb-1 h-1 w-6 rounded-full ${on ? 'bg-haldi' : 'bg-transparent'}`} aria-hidden />
+                <Icon name={t.icon} className="h-6 w-6" />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       {sheet && (
         <WeddingSheet
@@ -346,6 +388,6 @@ export function Wedding({ user, encKey, onClose }: { user: AuthUser; encKey: Cry
           onClose={() => setSheet(null)}
         />
       )}
-    </main>
+    </div>
   );
 }

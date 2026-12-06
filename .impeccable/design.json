@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 2,
+  "scope": "Wedding planner (components/Wedding*.tsx). The notes app keeps its own look.",
+  "extensions": {
+    "shadows": {
+      "board": "0 8px 20px -10px rgba(20,33,61,0.45)",
+      "button-primary": "0 2px 6px rgba(183,30,51,0.35)",
+      "sheet": "0 -8px 30px rgba(20,33,61,0.25)"
+    },
+    "motion": {
+      "planner-rise": "460ms cubic-bezier(0.22,1,0.36,1), translateY(100vh) → 0",
+      "planner-sink": "340ms cubic-bezier(0.5,0,0.75,0), 0 → translateY(100vh)",
+      "notes-recede": "460ms, scale(1)/opacity 1 → scale(0.94)/opacity 0.35",
+      "stamp": "380ms cubic-bezier(0.22,1,0.36,1), rotate(-14deg) scale(1.7) → rotate(-6deg) scale(1)",
+      "reducedMotion": "all of the above become instant"
+    },
+    "focus": "3px solid #0B6FB8, offset 2px",
+    "patterns": {
+      "ground": ".tk-ground: 64px tile of haldi phool, rani diamond, blue and red dots at half opacity",
+      "bumper": ".tk-stripes: -45deg red/haldi/green/blue 8px stripes",
+      "chunri": "radial white dots 9px over the side colour",
+      "jhandiyan": "SVG flag string, 24px flags in red, haldi, green, blue, rani"
+    }
+  }
+}
