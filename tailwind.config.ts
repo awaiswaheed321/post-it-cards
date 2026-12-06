@@ -13,11 +13,17 @@ export default {
         amber: '#F5B45C',
         violet: '#9B8CFF',
         rose: '#E86A98',
+        // wedding planner: one color per side
+        marigold: '#F4B860', // together
+        rani: '#F0709E',     // bride
+        zamurd: '#7CC6A6',   // groom
+        ribbon: '#F4E7CC',
       },
       fontFamily: {
         display: ['var(--font-display)', 'ui-rounded', 'system-ui', 'sans-serif'],
         hand: ['var(--font-hand)', 'ui-rounded', 'cursive'],
         body: ['var(--font-body)', 'system-ui', 'sans-serif'],
+        serif: ['var(--font-serif)', 'Georgia', 'serif'],
       },
       keyframes: {
         'drop-in': {

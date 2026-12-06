@@ -11,6 +11,7 @@ import { notifyNewNote, notifyNewComment } from '@/lib/notify';
 import { Deck } from './Deck';
 import { Compose } from './Compose';
 import { FlightCountdown } from './FlightCountdown';
+import { Wedding } from './Wedding';
 
 export function App({
   user, encKey, onSignOut, onLock,
@@ -27,6 +28,7 @@ export function App({
   const [loading, setLoading] = useState(true);
   const [composing, setComposing] = useState(false);
   const [showFlight, setShowFlight] = useState(false);
+  const [showWedding, setShowWedding] = useState(false);
   const [lastSeenBaseline, setLastSeenBaseline] = useState<number>(Date.now());
   // Lazy-load the deck: only the newest `noteLimit` notes are fetched/decrypted;
   // we pull in older batches as you approach them. `total` (a cheap count query)
@@ -94,6 +96,10 @@ export function App({
     return () => window.removeEventListener('keydown', onKey);
   }, [composing, showFlight]);
 
+  if (showWedding) {
+    return <Wedding user={user} encKey={encKey} onClose={() => setShowWedding(false)} />;
+  }
+
   return (
     <main className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col gap-5 px-4 py-6 sm:py-8">
       <header className="flex items-center justify-between gap-2">
@@ -108,6 +114,14 @@ export function App({
             className="btn-candy px-3.5 py-1.5 text-sm"
           >
             ✏️ note
+          </button>
+          <button
+            onClick={() => setShowWedding(true)}
+            aria-label="wedding planner"
+            title="wedding planner"
+            className="chip px-2.5 py-1.5 text-sm transition hover:bg-white/10"
+          >
+            💍
           </button>
           {/* Flight countdown disabled — the trip (Sep 2026) is over.
               To re-enable, uncomment this button (the modal + logic are still below). */}
