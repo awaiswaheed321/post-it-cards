@@ -2,12 +2,15 @@
 
 import { useState } from 'react';
 import {
-  PHASES, budgetTotals, formatRupees, guestTotals, tasksByPhase,
-  type Expense, type Guest, type Phase, type Rsvp, type Side, type Task,
+  PHASES, budgetTotals, eventTime, formatRupees, guestTotals, rupeesShort, sortEvents,
+  type Expense, type Guest, type Phase, type Rsvp, type Side, type Task, type WeddingEvent,
 } from '@/lib/wedding-logic';
-import { RSVP_LABEL, SIDE_COLOR } from './WeddingSheet';
+import { RSVP_LABEL, SIDE_COLOR, SIDE_LABEL, SIDE_ON } from './WeddingSheet';
+import { Board, Icon, Phool } from './WeddingArt';
 
-// Inline "add a task" row at the foot of each phase — type, press Enter.
+const MUTED = '#5A6275'; // secondary text on the light ground (≥4.5:1)
+
+// Inline "add a task" row at the foot of the list — type, press Enter.
 function AddTaskRow({ onAdd }: { onAdd: (title: string) => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
@@ -28,14 +31,14 @@ function AddTaskRow({ onAdd }: { onAdd: (title: string) => Promise<void> }) {
 
   if (!open) {
     return (
-      <button onClick={() => setOpen(true)} className="flex items-center gap-3 py-2 font-body text-sm font-bold text-cream/45 transition hover:text-cream/80">
-        <span className="tick border-dashed text-xs">+</span>
+      <button onClick={() => setOpen(true)} className="flex w-full items-center gap-3 py-3 text-left text-[15px] font-bold text-mor">
+        <span className="grid h-6 w-6 place-items-center rounded-[5px] border-2 border-dashed border-mor"><Icon name="plus" className="h-3.5 w-3.5" /></span>
         Add a task
       </button>
     );
   }
   return (
-    <form onSubmit={add} className="flex items-center gap-2 py-1.5">
+    <form onSubmit={add} className="flex items-center gap-2 py-2">
       <input
         autoFocus
         value={title}
@@ -45,10 +48,66 @@ function AddTaskRow({ onAdd }: { onAdd: (title: string) => Promise<void> }) {
         onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } }}
         placeholder="New task"
         aria-label="New task"
-        className="field-soft min-w-0 flex-1 px-3 py-2 font-body text-sm"
+        className="tk-field min-w-0 flex-1"
       />
-      <button type="submit" disabled={!title.trim() || busy} className="btn-candy px-4 py-2 text-xs">Add</button>
+      <button type="submit" disabled={!title.trim() || busy} className="rounded-lg bg-truck px-4 py-2.5 text-sm font-bold text-white disabled:opacity-40">Add</button>
     </form>
+  );
+}
+
+// The five phases as one line of stops; today's phase is ringed in turmeric.
+function PhaseLine({
+  counts, phaseNow, selected, onSelect,
+}: {
+  counts: { phase: Phase; open: number; total: number }[];
+  phaseNow: Phase | null;
+  selected: Phase;
+  onSelect: (p: Phase) => void;
+}) {
+  const nowIndex = phaseNow ? PHASES.findIndex((p) => p.key === phaseNow) : -1;
+  return (
+    <div role="tablist" aria-label="When" className="grid grid-cols-5 rounded-xl border-2 border-[#D5D8DE] bg-white px-1 pb-2 pt-2.5">
+      {PHASES.map((p, i) => {
+        const c = counts[i];
+        const here = i === nowIndex;
+        const behind = i < nowIndex && c.open > 0;
+        const cleared = c.total > 0 && c.open === 0;
+        const on = p.key === selected;
+        const short = ['6–12 mo', '3–5 mo', '1–2 mo', '1 week', 'Day'][i];
+        return (
+          <button
+            key={p.key}
+            role="tab"
+            aria-selected={on}
+            aria-label={`${p.label}${here ? ', you are here' : ''}, ${c.open} open`}
+            onClick={() => onSelect(p.key)}
+            className="group relative flex flex-col items-center pt-1"
+          >
+            {/* the line itself: solid up to today, dashed ahead */}
+            {i > 0 && (
+              <span
+                className="absolute right-1/2 top-[15px] h-[3px] w-full -translate-y-1/2"
+                style={{ background: i <= nowIndex ? '#14213D' : 'repeating-linear-gradient(90deg,#14213D 0 5px,transparent 5px 9px)' }}
+                aria-hidden
+              />
+            )}
+            <span
+              className="relative z-10 grid place-items-center rounded-full border-[3px] border-ink transition"
+              style={{
+                width: here ? 26 : 18, height: here ? 26 : 18, marginTop: here ? -4 : 0,
+                backgroundColor: here ? '#F6B800' : cleared ? '#14213D' : '#F3F4F1',
+              }}
+              aria-hidden
+            >
+              {behind && <span className="absolute -right-2 -top-2 grid h-4 min-w-4 place-items-center rounded-full bg-truck px-1 text-[10px] font-bold leading-none text-white">{c.open}</span>}
+            </span>
+            <span className={`mt-1.5 text-xs ${on ? 'font-extrabold text-ink underline decoration-[3px] decoration-truck underline-offset-4' : 'font-semibold'}`} style={on ? undefined : { color: MUTED }}>
+              {short}
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -62,68 +121,160 @@ export function Checklist({
   onEdit: (t: Task) => void;
   onAdd: (phase: Phase, title: string) => Promise<void>;
 }) {
-  const color = SIDE_COLOR[side];
+  const [picked, setPicked] = useState<Phase | null>(null);
+  const [justDone, setJustDone] = useState<string | null>(null); // the stamp only thumps on the task just ticked
+  const selected = picked ?? phaseNow ?? '6-12m';
+  const mine = tasks.filter((t) => t.side === side);
+  const counts = PHASES.map(({ key }) => {
+    const ts = mine.filter((t) => t.phase === key);
+    return { phase: key, open: ts.filter((t) => !t.done).length, total: ts.length };
+  });
+  const list = mine.filter((t) => t.phase === selected);
+  const label = PHASES.find((p) => p.key === selected)!.label;
   const nowIndex = phaseNow ? PHASES.findIndex((p) => p.key === phaseNow) : -1;
+  const selIndex = PHASES.findIndex((p) => p.key === selected);
+  const { open, total } = counts[selIndex];
+  const status = selIndex === nowIndex ? { text: `You are here, ${total - open} of ${total} done`, color: '#15803D' }
+    : selIndex < nowIndex && open > 0 ? { text: `Catch up: ${open} still open`, color: '#C21F35' }
+    : total > 0 && open === 0 ? { text: 'Sab ho gaya! Everything here is done', color: '#15803D' }
+    : { text: `Coming up: ${total} ${total === 1 ? 'task' : 'tasks'}`, color: MUTED };
+
   return (
-    <div className="space-y-9">
-      {tasksByPhase(tasks, side).map((group, i) => {
-        const open = group.tasks.filter((t) => !t.done).length;
-        const status = i === nowIndex ? 'You are here'
-          : i < nowIndex && open > 0 ? `Catch up: ${open} still open`
-          : i < nowIndex ? 'All done'
-          : null;
-        return (
-        <section key={group.phase} aria-label={group.label}>
-          <div className="mb-4 text-center">
-            <h3 className={`ribbon -rotate-1 text-lg ${i < nowIndex && open === 0 ? 'opacity-60' : ''}`}>{group.label}</h3>
-            {status && (
-              <p
-                className="mt-1.5 font-body text-xs font-bold"
-                style={{ color: i === nowIndex ? color : i < nowIndex && open > 0 ? '#F0709E' : 'rgba(251,233,220,0.45)' }}
+    <div>
+      <PhaseLine counts={counts} phaseNow={phaseNow} selected={selected} onSelect={setPicked} />
+
+      <Board color={SIDE_COLOR[side]} className="mt-5">
+      <div role="tabpanel" aria-label={label}>
+        <h2 className="flex items-center gap-2 text-balance font-sign text-[1.75rem] leading-tight">
+          {label}
+          {total > 0 && open === 0 && <Phool className="h-6 w-6" />}
+        </h2>
+        <p className="mt-0.5 text-sm font-bold" style={{ color: status.color }}>{status.text}</p>
+
+        <ul className="mt-2 divide-y divide-[#DCDFE4] border-b border-[#DCDFE4]">
+          {list.map((t) => (
+            <li key={t.id} className="flex items-start gap-3 py-3">
+              <button
+                onClick={() => { setJustDone(t.done ? null : t.id); onToggle(t); }}
+                role="checkbox"
+                aria-checked={t.done}
+                aria-label={t.title}
+                className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-[5px] border-[2.5px] transition active:scale-90"
+                style={t.done ? { backgroundColor: '#1FA34A', borderColor: '#1FA34A' } : { borderColor: '#14213D', backgroundColor: '#fff' }}
               >
-                {status}
-              </p>
-            )}
-          </div>
-          <ul className="divide-y divide-cream/[0.07]">
-            {group.tasks.map((t) => (
-              <li key={t.id} className="flex items-start gap-3 py-2.5">
-                <button
-                  onClick={() => onToggle(t)}
-                  role="checkbox"
-                  aria-checked={t.done}
-                  aria-label={t.title}
-                  className="tick mt-0.5"
-                  style={t.done ? { backgroundColor: color, borderColor: color } : undefined}
-                >
-                  {t.done && (
-                    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden>
-                      <path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="#2a1322" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  )}
-                </button>
-                <button
-                  onClick={() => onEdit(t)}
-                  className={`flex-1 text-left font-body text-[15px] leading-snug transition ${t.done ? 'text-cream/40 line-through decoration-cream/30' : 'text-cream/90 hover:text-cream'}`}
-                >
-                  {t.title}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <AddTaskRow onAdd={(title) => onAdd(group.phase, title)} />
-        </section>
-        );
-      })}
+                {t.done && (
+                  <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden>
+                    <path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                )}
+              </button>
+              <button onClick={() => onEdit(t)} className="min-w-0 flex-1 text-left">
+                <span className={`block text-base leading-snug ${t.done ? 'text-[#6B7283]' : 'text-ink'}`}>{t.title}</span>
+                {t.notes && (
+                  <span className="mt-0.5 flex items-start gap-1 text-[13px] leading-snug" style={{ color: MUTED }}>
+                    <Icon name="note" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span className="line-clamp-2 whitespace-pre-line">{t.notes}</span>
+                  </span>
+                )}
+              </button>
+              {t.done && (
+                <span className={`mt-0.5 shrink-0 rounded border-2 border-tota px-1.5 text-[11px] font-extrabold uppercase tracking-wide text-[#15803D] ${t.id === justDone ? 'tk-stamp' : '-rotate-6'}`} aria-hidden>
+                  Ho gaya
+                </span>
+              )}
+            </li>
+          ))}
+          {list.length === 0 && (
+            <li className="py-4 text-[15px]" style={{ color: MUTED }}>Nothing on {SIDE_LABEL[side].toLowerCase()}&rsquo;s list for this stretch yet.</li>
+          )}
+        </ul>
+        <AddTaskRow onAdd={(title) => onAdd(selected, title)} />
+      </div>
+      </Board>
     </div>
   );
 }
 
-function Stat({ value, label }: { value: string; label: string }) {
+const day = (t: number) => new Date(t);
+
+// Events as a timetable: date, then what/when/where, then who hosts.
+export function Events({
+  events, onEdit, onAdd, window: win,
+}: {
+  events: WeddingEvent[];
+  onEdit: (e: WeddingEvent) => void;
+  onAdd: () => void;
+  window: React.ReactNode;
+}) {
   return (
-    <div className="min-w-0">
-      <div className="break-words font-serif text-lg leading-tight tabular-nums text-cream sm:text-2xl">{value}</div>
-      <div className="font-body text-xs font-bold text-cream/50">{label}</div>
+    <div className="space-y-5">
+      {win}
+      <Board color="#D7263D">
+        <h2 className="text-balance font-sign text-[1.75rem] leading-tight">Events</h2>
+        <ol className="mt-2 divide-y divide-[#DCDFE4] border-y border-[#DCDFE4]">
+          {sortEvents(events).map((e) => {
+            const t = eventTime(e.date);
+            const past = t !== null && t < Date.now();
+            return (
+              <li key={e.id}>
+                <button onClick={() => onEdit(e)} className={`grid w-full grid-cols-[3.25rem_1fr] gap-3 py-3 text-left ${past ? 'opacity-55' : ''}`}>
+                  <span className="flex flex-col items-center justify-center rounded-md border-2 border-ink bg-white py-1 leading-none">
+                    {t !== null ? (
+                      <>
+                        <span className="font-sign text-2xl">{day(t).getDate()}</span>
+                        <span className="text-[11px] font-bold uppercase">{day(t).toLocaleDateString('en-GB', { month: 'short' })}</span>
+                      </>
+                    ) : (
+                      <span className="px-1 text-center text-[11px] font-bold leading-tight" style={{ color: MUTED }}>No date</span>
+                    )}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="text-[17px] font-extrabold">{e.title}</span>
+                      <span className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-bold" style={{ backgroundColor: SIDE_COLOR[e.side], color: SIDE_ON[e.side] }}>
+                        {SIDE_LABEL[e.side]}
+                      </span>
+                    </span>
+                    <span className="block text-sm" style={{ color: MUTED }}>
+                      {t !== null
+                        ? `${day(t).toLocaleDateString('en-GB', { weekday: 'short' })} ${day(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}${e.venue ? `, ${e.venue}` : ''}`
+                        : 'Tap to set the date and venue'}
+                    </span>
+                    <span className="mt-1 flex items-start gap-1 text-[13px]" style={{ color: e.menu.length ? '#14213D' : MUTED }}>
+                      <Icon name="dish" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span className="line-clamp-2">{e.menu.length ? e.menu.join(', ') : 'No menu yet'}</span>
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+        <button onClick={onAdd} className="mt-1 flex items-center gap-2 py-3 text-[15px] font-bold text-mor">
+          <Icon name="plus" className="h-4 w-4" /> Add an event
+        </button>
+      </Board>
+    </div>
+  );
+}
+
+// Three figures in one painted board, with a paid-off bar in the side's colour.
+function Tally({ cells, bar, color }: { cells: { value: string; label: string }[]; bar?: number; color: string }) {
+  return (
+    <div className="rounded-lg bg-[#F3F4F1] px-3 py-3">
+      <dl className="grid grid-cols-3 gap-2">
+        {cells.map((c) => (
+          <div key={c.label} className="min-w-0">
+            <dt className="text-xs font-bold" style={{ color: MUTED }}>{c.label}</dt>
+            <dd className="break-words text-lg font-extrabold leading-tight tabular-nums">{c.value}</dd>
+          </div>
+        ))}
+      </dl>
+      {bar !== undefined && (
+        <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#E2E4E8]" role="progressbar" aria-valuenow={Math.round(bar)} aria-valuemin={0} aria-valuemax={100} aria-label="Paid of estimate">
+          <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${bar}%`, backgroundColor: color }} />
+        </div>
+      )}
     </div>
   );
 }
@@ -144,39 +295,43 @@ export function Budget({
   const ideas = EXPENSE_IDEAS.filter((i) => !mine.some((e) => e.title.toLowerCase() === i.toLowerCase()));
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-3">
-        <div className="grid grid-cols-3 gap-3">
-          <Stat value={formatRupees(estimate)} label="Estimated" />
-          <Stat value={formatRupees(paid)} label="Paid" />
-          <Stat value={formatRupees(Math.max(0, estimate - paid))} label="Still to pay" />
-        </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-cream/10" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label="Paid of estimate">
-          <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${pct}%`, backgroundColor: SIDE_COLOR[side] }} />
-        </div>
-      </div>
+    <div className="space-y-5">
+      <Board color={SIDE_COLOR[side]}>
+      <div className="space-y-4 pb-3">
+      <h2 className="text-balance font-sign text-[1.75rem] leading-tight">{SIDE_LABEL[side]}&rsquo;s budget</h2>
+      <Tally
+        cells={[
+          { value: rupeesShort(estimate), label: 'Estimated' },
+          { value: rupeesShort(paid), label: 'Paid' },
+          { value: rupeesShort(Math.max(0, estimate - paid)), label: 'Still to pay' },
+        ]}
+        bar={pct}
+        color={SIDE_COLOR[side]}
+      />
 
       {mine.length === 0 ? (
-        <p className="font-body text-sm text-cream/60">Nothing budgeted here yet. Add costs as you get quotes, then log payments as you make them.</p>
+        <p className="text-[15px]" style={{ color: MUTED }}>Nothing budgeted here yet. Add costs as quotes come in, then log payments as you make them.</p>
       ) : (
-        <ul className="divide-y divide-cream/[0.07]">
+        <ul className="divide-y divide-[#DCDFE4] border-y border-[#DCDFE4]">
           {mine.map((e) => (
             <li key={e.id}>
               <button onClick={() => onEdit(e)} className="flex w-full items-baseline gap-3 py-3 text-left">
-                <span className="flex-1 font-body text-[15px] text-cream/90">{e.title}</span>
-                <span className="font-body text-sm tabular-nums text-cream/55">
-                  {formatRupees(e.paid)} <span className="text-cream/30">of</span> {formatRupees(e.estimate)}
+                <span className="flex-1 text-base">{e.title}</span>
+                <span className="text-sm tabular-nums" style={{ color: MUTED }}>
+                  <span className="font-bold text-ink">{formatRupees(e.paid)}</span> of {formatRupees(e.estimate)}
                 </span>
               </button>
             </li>
           ))}
         </ul>
       )}
+      </div>
+      </Board>
 
       <div className="flex flex-wrap gap-1.5">
-        <button onClick={() => onAdd('')} className="btn-candy px-4 py-1.5 text-xs">Add expense</button>
+        <button onClick={() => onAdd('')} className="rounded-lg bg-truck px-4 py-2 text-sm font-bold text-white">Add expense</button>
         {ideas.slice(0, 6).map((i) => (
-          <button key={i} onClick={() => onAdd(i)} className="chip px-3 py-1.5 font-body text-xs font-bold text-cream/70 transition hover:text-cream">
+          <button key={i} onClick={() => onAdd(i)} className="rounded-lg border-2 border-[#C9CDD6] bg-white px-3 py-1.5 text-sm font-bold transition hover:border-ink">
             + {i}
           </button>
         ))}
@@ -187,9 +342,9 @@ export function Budget({
 
 const NEXT_RSVP: Record<Rsvp, Rsvp> = { pending: 'yes', yes: 'no', no: 'pending' };
 const RSVP_STYLE: Record<Rsvp, string> = {
-  pending: 'border-cream/20 text-cream/60',
-  yes: 'border-zamurd/60 bg-zamurd/15 text-zamurd',
-  no: 'border-cream/10 text-cream/35 line-through',
+  pending: 'border-[#C9CDD6] bg-white text-ink',
+  yes: 'border-tota bg-tota text-white',
+  no: 'border-[#C9CDD6] bg-[#E9EBEE] text-[#5A6275] line-through',
 };
 
 export function Guests({
@@ -205,27 +360,33 @@ export function Guests({
   const { heads, confirmed, declined } = guestTotals(guests, side);
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-3 gap-3">
-        <Stat value={String(heads)} label="Invited" />
-        <Stat value={String(confirmed)} label="Coming" />
-        <Stat value={String(heads - confirmed - declined)} label="Waiting to hear" />
-      </div>
+    <div className="space-y-5">
+      <Board color={SIDE_COLOR[side]}>
+      <div className="space-y-4 pb-3">
+      <h2 className="text-balance font-sign text-[1.75rem] leading-tight">{SIDE_LABEL[side]}&rsquo;s guests</h2>
+      <Tally
+        cells={[
+          { value: String(heads), label: 'Invited' },
+          { value: String(confirmed), label: 'Coming' },
+          { value: String(heads - confirmed - declined), label: 'Waiting to hear' },
+        ]}
+        color={SIDE_COLOR[side]}
+      />
 
       {mine.length === 0 ? (
-        <p className="font-body text-sm text-cream/60">No guests on this list yet. Add each family with how many people are coming, then tap their status as RSVPs come in.</p>
+        <p className="text-[15px]" style={{ color: MUTED }}>No guests on this list yet. Add each family with how many are coming, then tap their status as RSVPs come in.</p>
       ) : (
-        <ul className="divide-y divide-cream/[0.07]">
+        <ul className="divide-y divide-[#DCDFE4] border-y border-[#DCDFE4]">
           {mine.map((g) => (
             <li key={g.id} className="flex items-center gap-3 py-2.5">
-              <button onClick={() => onEdit(g)} className="flex flex-1 items-baseline gap-2 text-left">
-                <span className="font-body text-[15px] text-cream/90">{g.name}</span>
-                <span className="font-body text-xs font-bold tabular-nums text-cream/40">{g.heads} {g.heads === 1 ? 'person' : 'people'}</span>
+              <button onClick={() => onEdit(g)} className="flex min-w-0 flex-1 items-baseline gap-2 text-left">
+                <span className="truncate text-base">{g.name}</span>
+                <span className="shrink-0 text-sm tabular-nums" style={{ color: MUTED }}>{g.heads} {g.heads === 1 ? 'person' : 'people'}</span>
               </button>
               <button
                 onClick={() => onRsvp(g, NEXT_RSVP[g.rsvp])}
-                title="Tap to change RSVP"
-                className={`rounded-full border px-2.5 py-1 font-body text-[11px] font-bold transition ${RSVP_STYLE[g.rsvp]}`}
+                aria-label={`RSVP for ${g.name}: ${RSVP_LABEL[g.rsvp]}. Tap to change`}
+                className={`rounded-md border-2 px-2.5 py-1 text-xs font-bold transition ${RSVP_STYLE[g.rsvp]}`}
               >
                 {RSVP_LABEL[g.rsvp]}
               </button>
@@ -233,8 +394,10 @@ export function Guests({
           ))}
         </ul>
       )}
+      </div>
+      </Board>
 
-      <button onClick={onAdd} className="btn-candy px-4 py-1.5 text-xs">Add guest</button>
+      <button onClick={onAdd} className="rounded-lg bg-truck px-4 py-2 text-sm font-bold text-white">Add guest</button>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Gloock&family=Caveat:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Rozha+One&family=Mukta:wght@400;500;600;700;800&family=Caveat:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -7,7 +7,8 @@
   --font-display: 'Fredoka';
   --font-hand: 'Caveat';
   --font-body: 'Nunito';
-  --font-serif: 'Gloock';
+  --font-sign: 'Rozha One';
+  --font-ui: 'Mukta';
 }
 
 @layer base {
@@ -123,39 +124,70 @@
     box-shadow: 0 0 0 4px rgba(232, 106, 152, 0.18);
   }
 
-  /* Wedding planner: the cream banner ribbon with notched tails (after the
-     shaadi checklist cards it's based on). */
-  .ribbon {
-    display: inline-block;
-    padding: 0.4rem 2rem 0.45rem;
-    background: linear-gradient(180deg, #FBF1DC 0%, #F4E7CC 55%, #E6D3AE 100%);
-    color: #3A2342;
-    font-family: var(--font-serif), Georgia, serif;
-    clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 50%, 100% 100%, 0 100%, 14px 50%);
-    filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35));
+  /* Wedding planner (Truck Art): light painted ground, navy ink. */
+  .wedding {
+    color: #14213D;
+    background: #F3F4F1;
+    font-family: var(--font-ui), system-ui, sans-serif;
   }
-
-  /* Square shaadi-checklist box. */
-  .tick {
-    display: grid;
-    place-items: center;
-    width: 1.35rem;
-    height: 1.35rem;
-    flex-shrink: 0;
-    border: 1.5px solid rgba(251, 233, 220, 0.55);
-    border-radius: 3px;
-    transition: background-color 0.15s, border-color 0.15s, transform 0.15s;
+  /* The planner page: faint phool-patti painted over the off-white ground. */
+  .tk-ground {
+    background-color: #F3F4F1;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cg opacity='.5'%3E%3Cg transform='translate(16 16)'%3E%3Cellipse rx='2.6' ry='5' cy='-4.5' fill='%23F6B800'/%3E%3Cellipse rx='2.6' ry='5' cy='-4.5' fill='%23F6B800' transform='rotate(90)'/%3E%3Cellipse rx='2.6' ry='5' cy='-4.5' fill='%23F6B800' transform='rotate(180)'/%3E%3Cellipse rx='2.6' ry='5' cy='-4.5' fill='%23F6B800' transform='rotate(270)'/%3E%3Ccircle r='2.2' fill='%231FA34A'/%3E%3C/g%3E%3Cpath d='M48 41l5 7-5 7-5-7z' fill='%23E0306F' opacity='.55'/%3E%3Ccircle cx='48' cy='16' r='1.6' fill='%230B6FB8' opacity='.6'/%3E%3Ccircle cx='16' cy='48' r='1.6' fill='%23D7263D' opacity='.6'/%3E%3C/g%3E%3C/svg%3E");
+    background-size: 64px 64px;
   }
-  .tick:active { transform: scale(0.88); }
-
+  /* Bumper stripes along the top of the bottom bar. */
+  .tk-stripes {
+    background: repeating-linear-gradient(-45deg, #D7263D 0 8px, #F6B800 8px 16px, #1FA34A 16px 24px, #0B6FB8 24px 32px);
+  }
+  /* The "ho gaya" stamp lands when a task is ticked. */
+  .tk-stamp { animation: tk-stamp 380ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+  @keyframes tk-stamp {
+    from { transform: rotate(-14deg) scale(1.7); opacity: 0; }
+    to { transform: rotate(-6deg) scale(1); opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) { .tk-stamp { animation: none; } }
+  .wedding ::selection { background: #F6B800; color: #14213D; }
   .wedding :focus-visible {
-    outline: 2px solid #F4B860;
+    outline: 3px solid #0B6FB8;
     outline-offset: 2px;
   }
+  .wedding input, .wedding textarea, .wedding select { caret-color: #D7263D; }
+  /* Inputs: white with a painted navy outline. */
+  .tk-field {
+    width: 100%;
+    border: 2px solid #C9CDD6;
+    border-radius: 8px;
+    background: #fff;
+    color: #14213D;
+    padding: 0.6rem 0.75rem;
+    font-size: 1rem;
+    transition: border-color 0.15s;
+  }
+  .tk-field::placeholder { color: #737B8C; }
+  .tk-field:focus { outline: none; border-color: #14213D; }
 
   .chip {
     border-radius: 9999px;
     border: 1.5px solid rgba(251, 233, 220, 0.16);
     background: rgba(255, 255, 255, 0.08);
   }
+}
+
+/* Notes ⇄ wedding planner. The planner rises from the bottom edge over the
+   notes, which settle back a little; closing reverses it. */
+::view-transition-group(.planner-in),
+::view-transition-group(.planner-out) { z-index: 2; }
+::view-transition-new(.planner-in) { animation: planner-rise 460ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+::view-transition-old(.planner-out) { animation: planner-sink 340ms cubic-bezier(0.5, 0, 0.75, 0) both; }
+::view-transition-old(.notes-out) { animation: notes-recede 460ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+::view-transition-new(.notes-in) { animation: notes-return 420ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes planner-rise { from { transform: translateY(100vh); } }
+@keyframes planner-sink { to { transform: translateY(100vh); } }
+@keyframes notes-recede { to { transform: scale(0.94); opacity: 0.35; } }
+@keyframes notes-return { from { transform: scale(0.94); opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) { animation-duration: 0s !important; animation-delay: 0s !important; }
 }

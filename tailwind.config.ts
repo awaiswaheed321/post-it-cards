@@ -13,17 +13,22 @@ export default {
         amber: '#F5B45C',
         violet: '#9B8CFF',
         rose: '#E86A98',
-        // wedding planner: one color per side
-        marigold: '#F4B860', // together
-        rani: '#F0709E',     // bride
-        zamurd: '#7CC6A6',   // groom
-        ribbon: '#F4E7CC',
+        // wedding planner: Pakistani truck-art paint
+        ground: '#F3F4F1',   // cool off-white page
+        ink: '#14213D',      // navy text and bottom bar
+        truck: '#D7263D',    // header red
+        truckdeep: '#B81E33',
+        haldi: '#F6B800',    // turmeric — Together, highlights
+        tota: '#1FA34A',     // parrot green — done ticks, "coming" RSVPs
+        mor: '#0B6FB8',      // peacock blue — links
+        rani: '#E0306F',     // Bride
       },
       fontFamily: {
         display: ['var(--font-display)', 'ui-rounded', 'system-ui', 'sans-serif'],
         hand: ['var(--font-hand)', 'ui-rounded', 'cursive'],
         body: ['var(--font-body)', 'system-ui', 'sans-serif'],
-        serif: ['var(--font-serif)', 'Georgia', 'serif'],
+        sign: ['var(--font-sign)', 'Georgia', 'serif'],  // painted signboard display
+        ui: ['var(--font-ui)', 'system-ui', 'sans-serif'],
       },
       keyframes: {
         'drop-in': {

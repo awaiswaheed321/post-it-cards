@@ -1,15 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import {
-  tasksByPhase, progress, weddingDate, currentPhase, budgetTotals, guestTotals, sortEvents, nextEvent, parsePlanData, ofKind,
+  tasksByPhase, progress, rupeesShort, weddingDate, currentPhase, budgetTotals, guestTotals, sortEvents, nextEvent, parsePlanData, ofKind,
   type Task, type Target, type Expense, type Guest, type WeddingEvent, type PlanItem,
 } from '../lib/wedding-logic';
 import { seedItems } from '../lib/wedding-seed';
 
 const task = (id: string, over: Partial<Task> = {}): Task => ({
-  id, kind: 'task', side: 'together', phase: '6-12m', title: id, done: false, order: 0, ...over,
+  id, kind: 'task', side: 'together', phase: '6-12m', title: id, done: false, notes: '', order: 0, ...over,
 });
 const event = (id: string, date: string, order = 0): WeddingEvent => ({
-  id, kind: 'event', side: 'together', title: id, date, venue: '', order,
+  id, kind: 'event', side: 'together', title: id, date, venue: '', menu: [], order,
 });
 
 describe('tasksByPhase', () => {
@@ -86,8 +86,18 @@ describe('weddingDate + currentPhase', () => {
 
 describe('parsePlanData', () => {
   it('round-trips a valid task', () => {
-    const t = { kind: 'task', side: 'bride', phase: '1w', title: 'pack', done: true, order: 3 };
+    const t = { kind: 'task', side: 'bride', phase: '1w', title: 'pack', done: true, notes: 'ask Ammi', order: 3 };
     expect(parsePlanData(JSON.stringify(t))).toEqual(t);
+  });
+  it('gives docs saved before notes/menu existed empty defaults', () => {
+    expect(parsePlanData(JSON.stringify({ kind: 'task', side: 'groom', phase: 'day', title: 'rings', done: false, order: 1 })))
+      .toMatchObject({ notes: '' });
+    expect(parsePlanData(JSON.stringify({ kind: 'event', side: 'groom', title: 'Walima', date: '', venue: '', order: 5 })))
+      .toMatchObject({ menu: [] });
+  });
+  it('keeps an event menu, dropping blanks and non-strings', () => {
+    const e = parsePlanData(JSON.stringify({ kind: 'event', side: 'bride', title: 'Baraat', date: '', venue: '', order: 0, menu: ['Mutton korma', '', 3, 'Kheer'] }));
+    expect(e).toMatchObject({ menu: ['Mutton korma', 'Kheer'] });
   });
   it('rejects garbage, unknown kinds, sides and phases', () => {
     expect(parsePlanData('not json')).toBeNull();
@@ -109,5 +119,14 @@ describe('seedItems', () => {
     for (const side of ['bride', 'together', 'groom'] as const) expect(progress(tasks, side).total).toBeGreaterThan(0);
     expect(ofKind(items, 'event').map((e) => e.title)).toEqual(['Dholki', 'Mayun', 'Mehndi', 'Nikkah', 'Baraat', 'Walima']);
     expect(ofKind(items, 'target')).toHaveLength(1);
+  });
+});
+
+describe('rupeesShort', () => {
+  it('says totals in lakh and crore', () => {
+    expect(rupeesShort(1_200_000)).toBe('Rs 12 lakh');
+    expect(rupeesShort(12_500_000)).toBe('Rs 1.25 crore');
+    expect(rupeesShort(350_000)).toBe('Rs 3.5 lakh');
+    expect(rupeesShort(45_000)).toBe('Rs 45,000');
   });
 });

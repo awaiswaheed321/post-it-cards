@@ -1,6 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+/// <reference types="react/canary" />
+import {
+  Activity, ViewTransition, addTransitionType, startTransition, useCallback, useEffect, useMemo, useState,
+} from 'react';
 import type { AuthUser, Note, UserProfile } from '@/lib/types';
 import { subscribeNotes, subscribeProfiles, createNote, setLastSeen, getNotesCount } from '@/lib/notes';
 import { subscribeReactions, setReaction, type ReactionMap } from '@/lib/reactions';
@@ -12,6 +15,8 @@ import { Deck } from './Deck';
 import { Compose } from './Compose';
 import { FlightCountdown } from './FlightCountdown';
 import { Wedding } from './Wedding';
+
+const PLANNER_HASH = '#shaadi';
 
 export function App({
   user, encKey, onSignOut, onLock,
@@ -96,11 +101,43 @@ export function App({
     return () => window.removeEventListener('keydown', onKey);
   }, [composing, showFlight]);
 
-  if (showWedding) {
-    return <Wedding user={user} encKey={encKey} onClose={() => setShowWedding(false)} />;
-  }
+  // The planner lives at #shaadi, so the phone's back gesture returns to the
+  // notes and a reload stays in the planner. Opening/closing runs as a view
+  // transition: the planner rises over the notes, and sinks back on the way out.
+  useEffect(() => {
+    if (window.location.hash === PLANNER_HASH) setShowWedding(true);
+    const onPop = () => {
+      const open = window.location.hash === PLANNER_HASH;
+      startTransition(() => {
+        addTransitionType(open ? 'planner-open' : 'planner-close');
+        setShowWedding(open);
+      });
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  const openPlanner = () => {
+    window.history.pushState(null, '', PLANNER_HASH);
+    startTransition(() => {
+      addTransitionType('planner-open');
+      setShowWedding(true);
+    });
+  };
+  const closePlanner = () => {
+    if (window.location.hash === PLANNER_HASH) window.history.back(); // popstate animates the close
+    else setShowWedding(false);
+  };
 
   return (
+    <>
+    {showWedding && (
+      <ViewTransition default="none" enter={{ 'planner-open': 'planner-in', default: 'none' }} exit={{ 'planner-close': 'planner-out', default: 'none' }}>
+        <Wedding user={user} encKey={encKey} onClose={closePlanner} />
+      </ViewTransition>
+    )}
+    {/* Kept mounted while the planner is open, so the deck keeps its place. */}
+    <Activity mode={showWedding ? 'hidden' : 'visible'}>
+    <ViewTransition default="none" enter={{ 'planner-close': 'notes-in', default: 'none' }} exit={{ 'planner-open': 'notes-out', default: 'none' }}>
     <main className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col gap-5 px-4 py-6 sm:py-8">
       <header className="flex items-center justify-between gap-2">
         <h1 className="font-display text-xl font-bold leading-none sm:text-2xl">
@@ -116,7 +153,7 @@ export function App({
             ✏️ note
           </button>
           <button
-            onClick={() => setShowWedding(true)}
+            onClick={openPlanner}
             aria-label="wedding planner"
             title="wedding planner"
             className="chip px-2.5 py-1.5 text-sm transition hover:bg-white/10"
@@ -226,5 +263,8 @@ export function App({
         </div>
       )}
     </main>
+    </ViewTransition>
+    </Activity>
+    </>
   );
 }
