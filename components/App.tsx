@@ -7,7 +7,7 @@ import { subscribeReactions, setReaction, type ReactionMap } from '@/lib/reactio
 import { subscribeComments, addComment, type CommentMap } from '@/lib/comments';
 import { unseenCount, otherPerson } from '@/lib/note-logic';
 import { encryptText } from '@/lib/crypto';
-import { notifyNewNote } from '@/lib/notify';
+import { notifyNewNote, notifyNewComment } from '@/lib/notify';
 import { Deck } from './Deck';
 import { Compose } from './Compose';
 import { FlightCountdown } from './FlightCountdown';
@@ -152,7 +152,12 @@ export function App({
             unseen={unseen}
             total={total}
             onReact={onReact}
-            onAddComment={(noteId, text) => addComment(noteId, user.uid, text, encKey)}
+            onAddComment={async (noteId, text) => {
+              await addComment(noteId, user.uid, text, encKey);
+              const partner = otherPerson(profiles, user.uid);
+              const onPartnersNote = notes.find((n) => n.id === noteId)?.authorUid === partner?.uid;
+              if (partner) void notifyNewComment(partner.email, partner.displayName, user.displayName, onPartnersNote);
+            }}
             onNeedMore={loadMore}
           />
         )}
