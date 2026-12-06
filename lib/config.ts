@@ -14,6 +14,8 @@ export const firebaseConfig = {
 // App Check (anti-abuse). Public reCAPTCHA v3 site key; empty until configured.
 export const recaptchaSiteKey = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY || '';
 
+export const useEmulator = process.env.NEXT_PUBLIC_USE_EMULATOR === '1';
+
 export const MAX_NOTE_LENGTH = 280;
 
 // Warm, juicy candy colors for the cards.

@@ -31,6 +31,24 @@ npm install
 npm run dev
 ```
 
+To click through the app without touching real data, run it against the Firebase
+emulators (`demo-` project ids never reach a live project):
+
+```bash
+npx firebase emulators:start --only auth,firestore --project demo-postit   # add "auth": {"port": 9099} under emulators in firebase.json
+NEXT_PUBLIC_USE_EMULATOR=1 NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-postit npm run dev
+```
+
+## Wedding planner
+
+The 💍 button opens a shared shaadi planner: a Bride / Together / Groom checklist
+laid out on a 6–12 months → wedding-day timeline, an event strip (Dholki → Walima)
+with a countdown, a tentative target-date window, a budget, and a guest list with
+RSVPs. Everything lives in the `wedding` collection as encrypted payloads, like notes.
+The first time either of you opens it, a starter checklist is written once
+(guarded by the create-once `weddingMeta/seed` doc), after which it's all yours to
+edit or delete. Deploy the updated `firestore.rules` before using it.
+
 ## Tests
 
 ```bash

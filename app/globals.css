@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Caveat:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Gloock&family=Caveat:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -7,6 +7,7 @@
   --font-display: 'Fredoka';
   --font-hand: 'Caveat';
   --font-body: 'Nunito';
+  --font-serif: 'Gloock';
 }
 
 @layer base {
@@ -120,6 +121,36 @@
     outline: none;
     border-color: rgba(232, 106, 152, 0.7);
     box-shadow: 0 0 0 4px rgba(232, 106, 152, 0.18);
+  }
+
+  /* Wedding planner: the cream banner ribbon with notched tails (after the
+     shaadi checklist cards it's based on). */
+  .ribbon {
+    display: inline-block;
+    padding: 0.4rem 2rem 0.45rem;
+    background: linear-gradient(180deg, #FBF1DC 0%, #F4E7CC 55%, #E6D3AE 100%);
+    color: #3A2342;
+    font-family: var(--font-serif), Georgia, serif;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 50%, 100% 100%, 0 100%, 14px 50%);
+    filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35));
+  }
+
+  /* Square shaadi-checklist box. */
+  .tick {
+    display: grid;
+    place-items: center;
+    width: 1.35rem;
+    height: 1.35rem;
+    flex-shrink: 0;
+    border: 1.5px solid rgba(251, 233, 220, 0.55);
+    border-radius: 3px;
+    transition: background-color 0.15s, border-color 0.15s, transform 0.15s;
+  }
+  .tick:active { transform: scale(0.88); }
+
+  .wedding :focus-visible {
+    outline: 2px solid #F4B860;
+    outline-offset: 2px;
   }
 
   .chip {

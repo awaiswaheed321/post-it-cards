@@ -6,7 +6,7 @@ import {
   assertSucceeds,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { deleteDoc, doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 
 let testEnv: RulesTestEnvironment;
 // `token` becomes the auth JWT claims the rules see (email + email_verified).
@@ -198,5 +198,49 @@ describe('users and readState', () => {
   it('user can write only their own readState', async () => {
     await assertSucceeds(setDoc(doc(ctx(A), 'readState/uidA'), { lastSeenAt: serverTimestamp() }));
     await assertFails(setDoc(doc(ctx(A), 'readState/uidB'), { lastSeenAt: serverTimestamp() }));
+  });
+});
+
+describe('wedding planner', () => {
+  const item = (uid: string, overrides: Record<string, unknown> = {}) => ({
+    authorUid: uid, cipher: 'Y2lwaGVydGV4dA==', iv: 'aXYxMjM0NTY3OA==',
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...overrides,
+  });
+  const seedAs = async (id: string, uid: string) => {
+    await testEnv.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), `wedding/${id}`), item(uid));
+    });
+  };
+
+  it('allowlisted user can create their own encrypted item', async () => {
+    await assertSucceeds(setDoc(doc(ctx(A), 'wedding/w1'), item('uidA')));
+  });
+  it('rejects items as someone else, plaintext, or oversized', async () => {
+    await assertFails(setDoc(doc(ctx(A), 'wedding/w1'), item('uidB')));
+    await assertFails(setDoc(doc(ctx(A), 'wedding/w2'), item('uidA', { cipher: '' })));
+    await assertFails(setDoc(doc(ctx(A), 'wedding/w3'), item('uidA', { cipher: 'x'.repeat(5001) })));
+  });
+  it('strangers and signed-out users cannot read or write', async () => {
+    await seedAs('w1', 'uidA');
+    await assertFails(getDoc(doc(ctx(STRANGER), 'wedding/w1')));
+    await assertFails(getDoc(doc(ctx(), 'wedding/w1')));
+    await assertFails(setDoc(doc(ctx(STRANGER), 'wedding/w2'), item('uidX')));
+    await assertFails(deleteDoc(doc(ctx(STRANGER), 'wedding/w1')));
+  });
+  it('either person can edit and delete any item', async () => {
+    await seedAs('w1', 'uidA');
+    await assertSucceeds(updateDoc(doc(ctx(B), 'wedding/w1'), { cipher: 'bmV3', iv: 'aXY=', updatedAt: serverTimestamp() }));
+    await assertSucceeds(deleteDoc(doc(ctx(B), 'wedding/w1')));
+  });
+  it('an edit cannot reassign the author', async () => {
+    await seedAs('w1', 'uidA');
+    await assertFails(updateDoc(doc(ctx(B), 'wedding/w1'), { authorUid: 'uidB' }));
+  });
+  it('seed marker is create-once, by yourself', async () => {
+    await assertFails(setDoc(doc(ctx(A), 'weddingMeta/seed'), { seededBy: 'uidB', at: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(ctx(A), 'weddingMeta/seed'), { seededBy: 'uidA', at: serverTimestamp() }));
+    await assertSucceeds(getDoc(doc(ctx(B), 'weddingMeta/seed')));
+    await assertFails(setDoc(doc(ctx(B), 'weddingMeta/seed'), { seededBy: 'uidB', at: serverTimestamp() }));
+    await assertFails(deleteDoc(doc(ctx(A), 'weddingMeta/seed')));
   });
 });

@@ -54,6 +54,31 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Wedding planner items (tasks, budget, guests, events) — end-to-end
+    // encrypted payloads, shared and editable by both of you.
+    function validPlanCipher() {
+      return request.resource.data.cipher is string
+        && request.resource.data.cipher.size() > 0
+        && request.resource.data.cipher.size() <= 5000
+        && request.resource.data.iv is string
+        && request.resource.data.iv.size() > 0;
+    }
+
+    match /wedding/{itemId} {
+      allow read, delete: if allowed();
+      allow create: if allowed() && validPlanCipher()
+        && request.resource.data.authorUid == request.auth.uid;
+      allow update: if allowed() && validPlanCipher()
+        && request.resource.data.authorUid == resource.data.authorUid;
+    }
+
+    // "Starter checklist already written" marker. Create-once, then immutable.
+    match /weddingMeta/seed {
+      allow read: if allowed();
+      allow create: if allowed() && request.resource.data.seededBy == request.auth.uid;
+      allow update, delete: if false;
+    }
+
     match /users/{uid} {
       allow read: if allowed();
       allow write: if allowed() && request.auth.uid == uid;
