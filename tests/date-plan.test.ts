@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
-  OPTIONS, MAX_PASSES, toggle, violations, normalize, buildTimeline, type OptionId,
+  OPTIONS, MAX_PASSES, toggle, planDays, violations, normalize, buildTimeline, type OptionId,
 } from '../lib/date-plan';
 
 const S = (...ids: OptionId[]) => new Set<OptionId>(['honeymoon', ...ids]);
@@ -164,5 +164,16 @@ describe('buildTimeline', () => {
     const segs = buildTimeline(S('weekdayTravel', 'weekendWedding', 'dawatein', 'backSunday')).segments;
     expect(segs.find((s) => s.kind === 'honeymoon')).toMatchObject({ from: 15, to: 19 });
     expect(segs.find((s) => s.kind === 'dawat')).toMatchObject({ from: 20, to: 27 });
+  });
+});
+
+describe('planDays', () => {
+  it('places Mayun the day before Mehndi and Nikkah with the Baraat', () => {
+    expect(planDays(buildTimeline(S('weekendTravel', 'midweekWedding', 'backSunday')))).toEqual({
+      mayun: '2027-03-15', mehndi: '2027-03-16', nikkah: '2027-03-17', baraat: '2027-03-17', walima: '2027-03-18',
+    });
+  });
+  it('is empty until a wedding is placed', () => {
+    expect(planDays(buildTimeline(S('weekendTravel')))).toEqual({});
   });
 });

@@ -79,10 +79,10 @@ const TARGET: TargetData = {
 
 export function seedItems(): PlanData[] {
   const tasks = TASKS.map(([phase, side, title], order): TaskData => ({
-    kind: 'task', side, phase, title, done: false, notes: '', order,
+    kind: 'task', side, phase, title, done: false, notes: '', eventId: '', order,
   }));
   const events = EVENTS.map(([side, title], order): EventData => ({
-    kind: 'event', side, title, date: '', venue: '', menu: [], order,
+    kind: 'event', side, title, date: '', venue: '', menu: [], dateFromPlan: true, order,
   }));
   return [...tasks, ...events, TARGET];
 }

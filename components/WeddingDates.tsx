@@ -237,3 +237,31 @@ function Calendar({ plan }: { plan: ReturnType<typeof buildTimeline> }) {
     </Board>
   );
 }
+
+// A one-line trip summary for the Events tab; tapping it opens the Dates tab.
+export function TripStrip({ picks, onOpen }: { picks: Set<OptionId>; onOpen: () => void }) {
+  const plan = buildTimeline(picks);
+  const bit = (label: string, d: number | null) => (
+    <span className="min-w-0">
+      <span className="block text-[11px] font-bold text-white/75">{label}</span>
+      <span className="block whitespace-nowrap text-[15px] font-extrabold">{d === null ? '—' : `${dayName(d)} ${d}`}</span>
+    </span>
+  );
+  return (
+    <button onClick={onOpen} aria-label="Trip plan. Open the Dates tab" className="block w-full overflow-hidden rounded-xl border-[3px] border-haldi bg-ink text-left text-white">
+      <span className="tk-stripes block h-1" aria-hidden />
+      <span className="grid grid-cols-[1fr_1fr_1fr_auto] items-center gap-2 px-3 py-2">
+        {bit('Fly out', plan.flyOut)}
+        {bit('Land', plan.land)}
+        {bit('Back in US', plan.flyHome)}
+        <span className="flex items-center gap-1 border-l-2 border-dashed border-white/40 pl-2 text-haldi">
+          <span className="font-sign text-2xl leading-none tabular-nums">{plan.leave ?? '?'}</span>
+          <span className="text-[11px] font-bold leading-tight text-white">days<br />off</span>
+        </span>
+      </span>
+      {plan.missing.length > 0 && (
+        <span className="block bg-truckdeep px-3 py-1 text-xs font-bold">Still to pick on the Dates tab: {plan.missing.join(', ')}</span>
+      )}
+    </button>
+  );
+}

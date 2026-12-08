@@ -4,13 +4,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AuthUser } from '@/lib/types';
 import { addPlanItem, deletePlanItem, seedPlanOnce, subscribePlan, updatePlanItem } from '@/lib/wedding';
 import {
-  SIDES, currentPhase, dayTime, eventTime, nextEvent, ofKind, progress, sortEvents, weddingDate,
-  type PlanData, type PlanItem, type Side, type Target, type WeddingEvent,
+  SIDES, applyPlanDates, currentPhase, dayTime, eventSlot, eventTime, nextEvent, ofKind, plannedDay, progress, weddingDate,
+  type PlanData, type PlanItem, type ShownEvent, type Side, type Target,
 } from '@/lib/wedding-logic';
 import { WeddingSheet, SIDE_COLOR, SIDE_LABEL, SIDE_ON, type PlanData as SheetData } from './WeddingSheet';
 import { Budget, Checklist, Events, Guests } from './WeddingLists';
-import { Dates } from './WeddingDates';
-import { normalize, type OptionId } from '@/lib/date-plan';
+import { Dates, TripStrip } from './WeddingDates';
+import { EventPage } from './WeddingEventPage';
+import { buildTimeline, normalize, planDays, type OptionId } from '@/lib/date-plan';
 import { Icon, Jhalar, Phool, type IconName } from './WeddingArt';
 
 type Tab = 'tasks' | 'dates' | 'events' | 'budget' | 'guests';
@@ -53,16 +54,18 @@ function Plaque({
   now, events, target, onPickDate, onEditTarget,
 }: {
   now: number | null;
-  events: WeddingEvent[];
+  events: ShownEvent[];
   target: Target | null;
-  onPickDate: () => void;
+  onPickDate: (e: ShownEvent) => void;
   onEditTarget: () => void;
 }) {
   let body: React.ReactNode = null;
   let onClick: (() => void) | undefined;
 
   if (now !== null) {
-    const next = nextEvent(events, now);
+    // Count to the Baraat until its week, then to whichever event is next.
+    const baraat = events.find((e) => eventSlot(e.title) === 'baraat' && (eventTime(e.date) ?? 0) - now > 7 * 86_400_000);
+    const next = baraat ?? nextEvent(events, now);
     const anyDated = events.some((e) => eventTime(e.date) !== null);
     const likely = target ? dayTime(target.likely) ?? dayTime(target.from) : null;
 
@@ -87,7 +90,7 @@ function Plaque({
       const days = Math.floor(ms / 86_400_000);
       const hours = Math.floor((ms % 86_400_000) / 3_600_000);
       const minutes = Math.floor((ms % 3_600_000) / 60_000);
-      onClick = () => onPickDate();
+      onClick = () => onPickDate(next);
       body = (
         <>
           {days > 0
@@ -100,11 +103,11 @@ function Plaque({
         </>
       );
     } else {
-      onClick = target ? onPickDate : onEditTarget;
+      onClick = onEditTarget;
       body = (
         <>
           <p className="font-sign text-4xl leading-tight text-haldi">{anyDated ? 'Shaadi Mubarak!' : 'When’s the big day?'}</p>
-          {!anyDated && <p className="mt-1 text-sm font-bold underline underline-offset-4">{target ? 'Set a date on your first event' : 'Set a target date'} to start the countdown</p>}
+          {!anyDated && <p className="mt-1 text-sm font-bold underline underline-offset-4">Pick your dates, or set a target date, to start the countdown</p>}
         </>
       );
     }
@@ -173,6 +176,7 @@ export function Wedding({
   const [loading, setLoading] = useState(true);
   const [side, setSide] = useState<Side>('together');
   const [tab, setTab] = useState<Tab>('tasks');
+  const [openEventId, setOpenEventId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetData | PlanItem<SheetData> | null>(null);
   const [error, setError] = useState('');
 
@@ -190,6 +194,7 @@ export function Wedding({
   };
   const pickTab = (t: Tab) => {
     setTab(t);
+    setOpenEventId(null);
     window.scrollTo({ top: 0 });
     try { localStorage.setItem(TAB_KEY, t); } catch { /* ignore */ }
   };
@@ -235,8 +240,14 @@ export function Wedding({
   const target = useMemo(() => ofKind(items, 'target')[0] ?? null, [items]);
   const datePlan = useMemo(() => ofKind(items, 'dates')[0] ?? null, [items]);
   const picks = useMemo(() => normalize(datePlan?.picks), [datePlan]);
+  // The date plan dates Mehndi, Baraat, Walima (and Mayun, Nikkah) everywhere.
+  const slots = useMemo(() => planDays(buildTimeline(picks)), [picks]);
+  const shown = useMemo(() => applyPlanDates(events, slots), [events, slots]);
+  const planned = Object.keys(slots).length > 0;
+  const openEvent = (id: string) => { pickTab('events'); setOpenEventId(id); };
+  const editEvent = (id: string) => { const raw = events.find((e) => e.id === id); if (raw) setSheet(raw); };
   const now = useNow();
-  const wedding = weddingDate(events, target);
+  const wedding = weddingDate(shown, target);
   const phaseNow = now !== null && wedding !== null ? currentPhase(now, wedding) : null;
   const editTarget = () => setSheet(target ?? {
     kind: 'target', side: 'together', from: '', to: '', likely: '', note: '', order: Date.now(),
@@ -302,13 +313,9 @@ export function Wedding({
           ) : (
             <Plaque
               now={now}
-              events={events}
+              events={shown}
               target={target}
-              onPickDate={() => {
-                const next = now !== null ? nextEvent(events, now) : null;
-                const first = next ?? sortEvents(events)[0];
-                if (first) setSheet(first);
-              }}
+              onPickDate={(e) => openEvent(e.id)}
               onEditTarget={editTarget}
             />
           )}
@@ -342,20 +349,38 @@ export function Wedding({
             {tab === 'tasks' && (
               <Checklist
                 tasks={tasks}
+                events={shown}
+                onOpenEvent={openEvent}
                 side={side}
                 phaseNow={phaseNow}
                 onToggle={(t) => void update({ ...t, done: !t.done }).catch(fail('update that task'))}
                 onEdit={setSheet}
-                onAdd={(phase, title) => add({ kind: 'task', side, phase, title, done: false, notes: '', order: order() }).catch(fail('add that task'))}
+                onAdd={(phase, title, eventId) => add({ kind: 'task', side, phase, title, done: false, notes: '', eventId, order: order() }).catch(fail('add that task'))}
               />
             )}
             {tab === 'dates' && <Dates picks={picks} onSave={saveDates} />}
-            {tab === 'events' && (
+            {tab === 'events' && openEventId && shown.some((e) => e.id === openEventId) && (() => {
+              const ev = shown.find((e) => e.id === openEventId)!;
+              return (
+                <EventPage
+                  event={ev}
+                  tasks={tasks}
+                  phaseNow={phaseNow}
+                  onBack={() => setOpenEventId(null)}
+                  onEdit={() => editEvent(ev.id)}
+                  onToggle={(t) => void update({ ...t, done: !t.done }).catch(fail('update that task'))}
+                  onEditTask={setSheet}
+                  onAdd={(title, phase) => add({ kind: 'task', side: ev.side, phase, title, done: false, notes: '', eventId: ev.id, order: order() }).catch(fail('add that task'))}
+                />
+              );
+            })()}
+            {tab === 'events' && !(openEventId && shown.some((e) => e.id === openEventId)) && (
               <Events
-                events={events}
-                onEdit={setSheet}
-                onAdd={() => setSheet({ kind: 'event', side: 'together', title: '', date: '', venue: '', menu: [], order: order() })}
-                window={(
+                events={shown}
+                tasks={tasks}
+                onOpen={(e) => setOpenEventId(e.id)}
+                onAdd={() => setSheet({ kind: 'event', side: 'together', title: '', date: '', venue: '', menu: [], dateFromPlan: true, order: order() })}
+                top={planned || picks.size > 1 ? <TripStrip picks={picks} onOpen={() => pickTab('dates')} /> : (
                   <button onClick={editTarget} className="flex w-full items-center justify-between gap-3 rounded-lg border-2 border-dashed border-ink/40 bg-white px-4 py-3 text-left">
                     <span>
                       <span className="block text-sm font-bold text-[#5A6275]">Shaadi window</span>
@@ -416,6 +441,8 @@ export function Wedding({
         <WeddingSheet
           key={'id' in sheet ? sheet.id : 'new'}
           item={sheet}
+          events={shown}
+          planDay={sheet.kind === 'event' ? plannedDay(sheet, slots) : null}
           onSave={save}
           onDelete={'id' in sheet ? () => deletePlanItem((sheet as PlanItem).id) : undefined}
           onClose={() => setSheet(null)}

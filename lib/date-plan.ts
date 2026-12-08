@@ -140,6 +140,20 @@ export function normalize(raw: unknown): Set<OptionId> {
   return violations(p).length ? new Set(LOCKED) : p;
 }
 
+import type { PlanSlot } from './wedding-logic';
+
+// The day ('YYYY-MM-DD') each planned event falls on: Nikkah with the Baraat,
+// Mayun the evening before the Mehndi. Empty until a wedding is placed.
+export function planDays(t: Timeline): Partial<Record<PlanSlot, string>> {
+  const find = (k: DayKind) => t.days.find((d) => d.kind === k)?.day;
+  const iso = (d: number) => `${YEAR}-${String(MONTH + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const mehndi = find('mehndi');
+  const baraat = find('baraat');
+  const walima = find('walima');
+  if (mehndi === undefined || baraat === undefined || walima === undefined) return {};
+  return { mayun: iso(mehndi - 1), mehndi: iso(mehndi), nikkah: iso(baraat), baraat: iso(baraat), walima: iso(walima) };
+}
+
 // ---- Timeline --------------------------------------------------------------
 
 export const YEAR = 2027;
