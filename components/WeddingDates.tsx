@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  OPTIONS, EID_DAY, LAST_DAY, buildTimeline, dayName, toggle,
+  OPTIONS, EID_DAY, buildTimeline, dayName, toggle,
   type DayKind, type OptionId, type Resolution,
 } from '@/lib/date-plan';
 import { Board, Icon, Phool } from './WeddingArt';
@@ -12,6 +12,7 @@ const MUTED = '#5A6275';
 // Each kind of day gets its own paint; text colour is picked to read on it.
 const PAINT: Record<DayKind, { bg: string; ink: string; short: string; border?: string }> = {
   work: { bg: '#E2E4E8', ink: '#14213D', short: 'Work' },
+  rest: { bg: '#E2E4E8', ink: '#14213D', short: 'Home' },
   flyOut: { bg: '#0B6FB8', ink: '#FFFFFF', short: 'Fly' },
   air: { bg: '#CFE3F3', ink: '#14213D', short: 'In air' },
   prep: { bg: '#FCE7A6', ink: '#14213D', short: 'Prep' },
@@ -21,14 +22,15 @@ const PAINT: Record<DayKind, { bg: string; ink: string; short: string; border?: 
   honeymoon: { bg: '#F6B800', ink: '#14213D', short: 'Honey­moon' },
   dawat: { bg: '#F28C28', ink: '#14213D', short: 'Dawat' },
   family: { bg: '#FFFFFF', ink: '#14213D', short: 'Free', border: '#14213D' },
-  flyHome: { bg: '#0B6FB8', ink: '#FFFFFF', short: 'Home' },
+  flyHome: { bg: '#0B6FB8', ink: '#FFFFFF', short: 'Fly' },
   open: { bg: '#F3F4F1', ink: '#5A6275', short: '', border: '#C9CDD6' },
 };
 
-const GROUPS: { key: 'travel' | 'wedding' | 'after'; label: string }[] = [
+const GROUPS: { key: 'travel' | 'wedding' | 'after' | 'home'; label: string }[] = [
   { key: 'travel', label: 'Getting there' },
   { key: 'wedding', label: 'The wedding' },
   { key: 'after', label: 'After the wedding' },
+  { key: 'home', label: 'Coming back' },
 ];
 
 const key = (p: ReadonlySet<OptionId>) => [...p].sort().join(',');
@@ -145,7 +147,7 @@ function Ticket({ plan }: { plan: ReturnType<typeof buildTimeline> }) {
           <div className="mt-1 grid grid-cols-3 gap-2">
             {stop('Fly out', plan.flyOut, 'after work')}
             {stop('Land', plan.land, 'around 4am')}
-            {stop('Fly home', plan.flyOut === null ? null : LAST_DAY, 'work Mon 29')}
+            {stop('Back in US', plan.flyHome, 'work Mon 29')}
           </div>
         </div>
         {/* the tear-off stub */}

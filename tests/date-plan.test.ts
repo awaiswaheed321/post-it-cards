@@ -49,6 +49,11 @@ describe('toggle — the rules', () => {
     expect(sorted(toggle(S('weekdayTravel', 'weekendWedding', 'dawatein'), 'weekendTravel').picks))
       .toEqual(sorted(S('weekendTravel', 'weekendWedding')));
   });
+  it('back on Saturday and back on Sunday clear each other', () => {
+    const r = toggle(S('backSaturday'), 'backSunday');
+    expect(sorted(r.picks)).toEqual(sorted(S('backSunday')));
+    expect(r.turnedOff).toEqual(['backSaturday']);
+  });
   it('dawatein are fine with every other plan', () => {
     expect(violations(S('weekdayTravel', 'weekendWedding', 'dawatein'))).toEqual([]);
     expect(violations(S('weekendTravel', 'midweekWedding', 'dawatein'))).toEqual([]);
@@ -109,9 +114,9 @@ describe('buildTimeline', () => {
   };
 
   it('weekday travel + weekend wedding: 12 workdays, wedding 12–14, honeymoon 15–19, dawatein to 27', () => {
-    const t = buildTimeline(S('weekdayTravel', 'weekendWedding', 'dawatein'));
+    const t = buildTimeline(S('weekdayTravel', 'weekendWedding', 'dawatein', 'backSunday'));
     expect(t.leave).toBe(12);
-    const k = kinds(['weekdayTravel', 'weekendWedding', 'dawatein']);
+    const k = kinds(['weekdayTravel', 'weekendWedding', 'dawatein', 'backSunday']);
     expect([k[10], k[11], k[12], k[13], k[14]]).toEqual(['flyOut', 'air', 'mehndi', 'baraat', 'walima']);
     expect([15, 16, 17, 18, 19].map((d) => k[d])).toEqual(Array(5).fill('honeymoon'));
     expect(k[20]).toBe('dawat');
@@ -121,29 +126,42 @@ describe('buildTimeline', () => {
     expect(t.missing).toEqual([]);
   });
   it('weekend travel + weekend wedding: 10 workdays, wedding 19–21, honeymoon 22–26, no room for dawatein', () => {
-    const t = buildTimeline(S('weekendTravel', 'weekendWedding'));
+    const t = buildTimeline(S('weekendTravel', 'weekendWedding', 'backSunday'));
     expect(t.leave).toBe(10);
-    const k = kinds(['weekendTravel', 'weekendWedding']);
+    const k = kinds(['weekendTravel', 'weekendWedding', 'backSunday']);
     expect([k[10], k[11], k[12], k[13], k[14]]).toEqual(['work', 'work', 'flyOut', 'air', 'prep']);
     expect([k[19], k[20], k[21]]).toEqual(['mehndi', 'baraat', 'walima']);
     expect([22, 23, 24, 25, 26].map((d) => k[d])).toEqual(Array(5).fill('honeymoon'));
     expect(k[27]).toBe('family');
   });
   it('weekend travel + midweek wedding: wedding 16–18, honeymoon 19–23, dawatein 24–27', () => {
-    const k = kinds(['weekendTravel', 'midweekWedding', 'dawatein']);
+    const k = kinds(['weekendTravel', 'midweekWedding', 'dawatein', 'backSunday']);
     expect([k[15], k[16], k[17], k[18]]).toEqual(['prep', 'mehndi', 'baraat', 'walima']);
     expect([19, 20, 21, 22, 23].map((d) => k[d])).toEqual(Array(5).fill('honeymoon'));
     expect([24, 25, 26, 27].map((d) => k[d])).toEqual(Array(4).fill('dawat'));
+  });
+  it('back on Saturday: fly early Sat 27, Sunday at home, same leave', () => {
+    const t = buildTimeline(S('weekendTravel', 'weekendWedding', 'backSaturday'));
+    const k = Object.fromEntries(t.days.map((d) => [d.day, d.kind]));
+    expect([22, 23, 24, 25, 26].map((d) => k[d])).toEqual(Array(5).fill('honeymoon'));
+    expect([k[27], k[28]]).toEqual(['flyHome', 'rest']);
+    expect(t.flyHome).toBe(27);
+    expect(t.leave).toBe(10);
+  });
+  it('back on Saturday shortens the dawatein by a day', () => {
+    expect(buildTimeline(S('weekdayTravel', 'weekendWedding', 'dawatein', 'backSaturday')).dawatDays).toBe(7);
+    expect(buildTimeline(S('weekdayTravel', 'weekendWedding', 'dawatein', 'backSunday')).dawatDays).toBe(8);
   });
   it('without dawatein the spare days are family time', () => {
     expect(kinds(['weekdayTravel', 'weekendWedding'])[22]).toBe('family');
   });
   it('says what is still missing', () => {
-    expect(buildTimeline(S()).missing).toEqual(['how you travel', 'the wedding']);
-    expect(buildTimeline(S('weekendTravel')).missing).toEqual(['the wedding']);
+    expect(buildTimeline(S()).missing).toEqual(['how you travel', 'the wedding', 'when you fly back']);
+    expect(buildTimeline(S('weekendTravel')).missing).toEqual(['the wedding', 'when you fly back']);
+    expect(buildTimeline(S('weekendTravel', 'midweekWedding', 'backSunday')).missing).toEqual([]);
   });
   it('merges runs of the same plan into one stretch', () => {
-    const segs = buildTimeline(S('weekdayTravel', 'weekendWedding', 'dawatein')).segments;
+    const segs = buildTimeline(S('weekdayTravel', 'weekendWedding', 'dawatein', 'backSunday')).segments;
     expect(segs.find((s) => s.kind === 'honeymoon')).toMatchObject({ from: 15, to: 19 });
     expect(segs.find((s) => s.kind === 'dawat')).toMatchObject({ from: 20, to: 27 });
   });

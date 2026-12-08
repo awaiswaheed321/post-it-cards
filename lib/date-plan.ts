@@ -3,16 +3,19 @@
 //
 // Trip shape: fly out of the US after work, ~24h door to door, Pakistan is
 // ~10h ahead in early March, so an evening departure lands ~4am two days later.
-// Fly home Sun 28 Mar, back at work Mon 29 Mar.
+// Coming back, flights leave Pakistan early morning and land in the US the
+// same calendar day: back Sat 27 or Sun 28 Mar, at work Mon 29 Mar.
 
-export type OptionId = 'weekdayTravel' | 'weekendTravel' | 'midweekWedding' | 'weekendWedding' | 'honeymoon' | 'dawatein';
+export type OptionId =
+  | 'weekdayTravel' | 'weekendTravel' | 'midweekWedding' | 'weekendWedding' | 'honeymoon' | 'dawatein'
+  | 'backSaturday' | 'backSunday';
 
 export interface DateOption {
   id: OptionId;
   label: string;
   hint: string;   // what picking it means, in one line
   rule?: string;  // how it ties to the others
-  group: 'travel' | 'wedding' | 'after';
+  group: 'travel' | 'wedding' | 'after' | 'home';
 }
 
 export const OPTIONS: DateOption[] = [
@@ -22,6 +25,8 @@ export const OPTIONS: DateOption[] = [
   { id: 'weekendWedding', group: 'wedding', label: 'Weekend wedding', hint: 'Fri–Sun: 12–14 Mar, or 19–21 Mar with weekend travel' },
   { id: 'honeymoon', group: 'after', label: '5-day honeymoon', hint: 'Straight after the Walima', rule: 'Always on' },
   { id: 'dawatein', group: 'after', label: 'Dawatein', hint: 'Family dinners on the days that are left', rule: 'Not with weekend travel + weekend wedding' },
+  { id: 'backSaturday', group: 'home', label: 'Back on Saturday', hint: 'Fly early Sat 27 Mar, land in the US the same day · Sunday to rest', rule: 'Or Sunday' },
+  { id: 'backSunday', group: 'home', label: 'Back on Sunday', hint: 'Fly early Sun 28 Mar, land the same day · work next morning', rule: 'Or Saturday' },
 ];
 
 export const LABEL = Object.fromEntries(OPTIONS.map((o) => [o.id, o.label])) as Record<OptionId, string>;
@@ -33,6 +38,7 @@ const LOCKED: OptionId[] = ['honeymoon'];
 const EXCLUSIVE: [OptionId, OptionId][] = [
   ['weekdayTravel', 'weekendTravel'],
   ['midweekWedding', 'weekendWedding'],
+  ['backSaturday', 'backSunday'],
 ];
 const REQUIRES: [OptionId, OptionId][] = [ // [needs, needed]
   ['weekdayTravel', 'weekendWedding'],
@@ -142,7 +148,7 @@ export const FIRST_DAY = 10;
 export const LAST_DAY = 28;
 export const EID_DAY = 10; // expected, moon permitting
 
-export type DayKind = 'work' | 'flyOut' | 'air' | 'prep' | 'mehndi' | 'baraat' | 'walima' | 'honeymoon' | 'dawat' | 'family' | 'flyHome' | 'open';
+export type DayKind = 'rest' | 'work' | 'flyOut' | 'air' | 'prep' | 'mehndi' | 'baraat' | 'walima' | 'honeymoon' | 'dawat' | 'family' | 'flyHome' | 'open';
 
 export interface Day { day: number; kind: DayKind; title: string; detail: string }
 export interface Segment { from: number; to: number; kind: DayKind; title: string; detail: string }
@@ -153,6 +159,7 @@ export interface Timeline {
   leave: number | null;    // workdays off
   flyOut: number | null;
   land: number | null;
+  flyHome: number | null;  // the day you leave Pakistan (and land in the US)
   dawatDays: number;
   missing: string[];       // what still needs picking
 }
@@ -186,18 +193,26 @@ export function buildTimeline(p: Picks): Timeline {
     if (x) Object.assign(x, { kind, title, detail });
   };
 
+  const flyHome = p.has('backSaturday') ? 27 : p.has('backSunday') ? 28 : null;
   if (!travel) {
     missing.push('how you travel');
     if (!wedding) missing.push('the wedding');
-    return { days, segments: merge(days), leave: null, flyOut: null, land: null, dawatDays: 0, missing };
+    if (flyHome === null) missing.push('when you fly back');
+    return { days, segments: merge(days), leave: null, flyOut: null, land: null, flyHome, dawatDays: 0, missing };
   }
+  // Last full day in Pakistan; until a return day is picked, plan up to the 27th.
+  const lastHere = (flyHome ?? LAST_DAY) - 1;
 
   const { out, land } = TRAVEL[travel];
   for (let d = FIRST_DAY; d < out; d++) set(d, 'work', 'At work in the US');
   set(out, 'flyOut', 'Fly out after work', '~24h door to door');
   for (let d = out + 1; d < land; d++) set(d, 'air', 'In the air', 'Pakistan is ~10h ahead');
   set(land, 'prep', 'Land around 4am', 'Rest and wedding prep');
-  set(LAST_DAY, 'flyHome', 'Fly home', `Back at work ${dayName(RETURN_TO_WORK, 'long')} ${RETURN_TO_WORK} Mar`);
+  const atWork = `back at work ${dayName(RETURN_TO_WORK, 'long')} ${RETURN_TO_WORK} Mar`;
+  if (flyHome !== null) {
+    set(flyHome, 'flyHome', 'Fly home', `Early flight, land in the US the same day; ${atWork}`);
+    for (let d = flyHome + 1; d <= LAST_DAY; d++) set(d, 'rest', 'Home in the US', 'A day to rest before work');
+  }
 
   const table = WEDDING[travel] as Partial<Record<'weekendWedding' | 'midweekWedding', number>>;
   const mehndi = wedding ? table[wedding] : undefined;
@@ -210,21 +225,22 @@ export function buildTimeline(p: Picks): Timeline {
     set(mehndi, 'mehndi', 'Mehndi', landed ? 'Land around 4am, Mehndi that evening' : '');
     set(mehndi + 1, 'baraat', 'Baraat', 'Nikah and rukhsati');
     set(mehndi + 2, 'walima', 'Walima');
-    const hmEnd = Math.min(mehndi + 2 + HONEYMOON_DAYS, LAST_DAY - 1);
+    const hmEnd = Math.min(mehndi + 2 + HONEYMOON_DAYS, lastHere);
     for (let d = mehndi + 3; d <= hmEnd; d++) set(d, 'honeymoon', 'Honeymoon', `${HONEYMOON_DAYS} days, just the two of you`);
     freeFrom = hmEnd + 1;
   }
   if (mehndi !== undefined) {
-    for (let d = freeFrom; d < LAST_DAY; d++) {
+    for (let d = freeFrom; d <= lastHere; d++) {
       if (p.has('dawatein')) set(d, 'dawat', 'Dawatein', 'Dinners with both families');
-      else set(d, 'family', 'Family time', d === LAST_DAY - 1 ? 'Pack and goodbyes' : 'Free days');
+      else set(d, 'family', 'Family time', d === lastHere ? 'Pack and goodbyes' : 'Free days');
     }
   }
+  if (flyHome === null) missing.push('when you fly back');
 
   let leave = 0;
   for (let d = out + 1; d < RETURN_TO_WORK; d++) if (isWorkday(d)) leave++;
   const dawatDays = days.filter((d) => d.kind === 'dawat').length;
-  return { days, segments: merge(days), leave, flyOut: out, land, dawatDays, missing };
+  return { days, segments: merge(days), leave, flyOut: out, land, flyHome, dawatDays, missing };
 }
 
 // Consecutive days with the same plan become one stretch.
