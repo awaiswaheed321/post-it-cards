@@ -1,7 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { PHASES, SIDES, type Phase, type PlanData, type PlanItem, type Rsvp, type Side } from '@/lib/wedding-logic';
+import { PHASES, SIDES, type Phase, type PlanData as AnyPlanData, type PlanItem as AnyPlanItem, type DatesData, type WeddingEvent, type Rsvp, type Side } from '@/lib/wedding-logic';
+
+// The date plan has its own screen (Dates tab), never this form.
+export type PlanData = Exclude<AnyPlanData, DatesData>;
+type PlanItem = AnyPlanItem<PlanData>;
 import { Icon } from './WeddingArt';
 
 export const SIDE_LABEL: Record<Side, string> = { bride: 'Bride', together: 'Together', groom: 'Groom' };
@@ -126,10 +130,15 @@ const numberOrZero = (s: string) => {
 };
 
 // Add/edit form for any planner item. `item.id` present ⇒ editing (and deletable).
+const longDay = (day: string) => new Date(`${day}T00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const timeOf = (date: string) => /T(\d{2}:\d{2})/.exec(date)?.[1] ?? '';
+
 export function WeddingSheet({
-  item, onSave, onDelete, onClose,
+  item, onSave, onDelete, onClose, events = [], planDay = null,
 }: {
   item: PlanData | PlanItem;
+  events?: WeddingEvent[];   // for a task's "For event" choice
+  planDay?: string | null;   // for an event: the day the date plan gives it
   onSave: (item: PlanData | PlanItem) => Promise<void>;
   onDelete?: () => Promise<void>;
   onClose: () => void;
@@ -166,6 +175,7 @@ export function WeddingSheet({
     const clean = draft.kind === 'guest' ? { ...draft, name: draft.name.trim() }
       : draft.kind === 'target' ? { ...draft, note: draft.note.trim() }
       : draft.kind === 'task' ? { ...draft, title: draft.title.trim(), notes: draft.notes.trim() }
+      : draft.kind === 'event' && draft.dateFromPlan && planDay ? { ...draft, title: draft.title.trim(), date: `${planDay}T${timeOf(draft.date) || '19:00'}` }
       : { ...draft, title: draft.title.trim() };
     void run(() => onSave(clean as PlanData), `Couldn't save this ${noun}. Check your connection and try again.`);
   }
@@ -235,6 +245,15 @@ export function WeddingSheet({
               <Group label="When">
                 <Choice<Phase> value={draft.phase} options={PHASES.map((p) => ({ key: p.key, label: p.label }))} onChange={(phase) => set({ phase })} />
               </Group>
+              {events.length > 0 && (
+                <Group label="For event">
+                  <Choice<string>
+                    value={events.some((e) => e.id === draft.eventId) ? draft.eventId : ''}
+                    options={[{ key: '', label: 'No event' }, ...events.map((e) => ({ key: e.id, label: e.title || 'Untitled' }))]}
+                    onChange={(eventId) => set({ eventId })}
+                  />
+                </Group>
+              )}
               <Field label="Notes" hint={`${draft.notes.length}/${NOTES_MAX}`}>
                 <textarea
                   value={draft.notes}
@@ -276,9 +295,30 @@ export function WeddingSheet({
 
           {draft.kind === 'event' && (
             <>
-              <Field label="Date & time">
-                <input type="datetime-local" value={draft.date} onChange={(e) => set({ date: e.target.value })} className="tk-field" />
-              </Field>
+              {planDay && draft.dateFromPlan ? (
+                <div>
+                  <Field label="Time">
+                    <input type="time" value={timeOf(draft.date) || '19:00'} onChange={(e) => set({ date: `${planDay}T${e.target.value}` })} className="tk-field" />
+                  </Field>
+                  <p className="mt-1.5 text-sm text-[#3D465C]">
+                    The day comes from your date plan: <b className="text-ink">{longDay(planDay)}</b>. Change your picks on the Dates tab and it moves with them.{' '}
+                    <button type="button" onClick={() => set({ dateFromPlan: false, date: `${planDay}T${timeOf(draft.date) || '19:00'}` })} className="font-bold text-mor underline underline-offset-2">
+                      Set the day by hand
+                    </button>
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <Field label="Date & time">
+                    <input type="datetime-local" value={draft.date} onChange={(e) => set({ date: e.target.value })} className="tk-field" />
+                  </Field>
+                  {planDay && (
+                    <button type="button" onClick={() => set({ dateFromPlan: true })} className="mt-1.5 text-sm font-bold text-mor underline underline-offset-2">
+                      Use the date plan&rsquo;s day ({longDay(planDay)})
+                    </button>
+                  )}
+                </div>
+              )}
               <Field label="Venue">
                 <input value={draft.venue} maxLength={200} onChange={(e) => set({ venue: e.target.value })} className="tk-field" />
               </Field>

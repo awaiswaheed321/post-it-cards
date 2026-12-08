@@ -3,15 +3,73 @@
 import { useState } from 'react';
 import {
   PHASES, budgetTotals, eventTime, formatRupees, guestTotals, rupeesShort, sortEvents,
-  type Expense, type Guest, type Phase, type Rsvp, type Side, type Task, type WeddingEvent,
+  type Expense, type Guest, type Phase, type Rsvp, type ShownEvent, type Side, type Task, type WeddingEvent,
 } from '@/lib/wedding-logic';
 import { RSVP_LABEL, SIDE_COLOR, SIDE_LABEL, SIDE_ON } from './WeddingSheet';
 import { Board, Icon, Phool } from './WeddingArt';
 
 const MUTED = '#5A6275'; // secondary text on the light ground (≥4.5:1)
 
+// One task: tick box, title (opens the editor), notes, and the event it's for.
+export function TaskRow({
+  task: t, event, stamp, meta, onToggle, onEdit, onOpenEvent,
+}: {
+  task: Task;
+  event?: WeddingEvent | null;     // shown as a tag that opens the event
+  stamp: boolean;                  // the "ho gaya" stamp thumps on the task just ticked
+  meta?: React.ReactNode;          // extra line, e.g. phase and list on an event's page
+  onToggle: () => void;
+  onEdit: () => void;
+  onOpenEvent?: (id: string) => void;
+}) {
+  return (
+    <li className="flex items-start gap-3 py-3" data-task={t.title}>
+      <button
+        onClick={onToggle}
+        role="checkbox"
+        aria-checked={t.done}
+        aria-label={t.title}
+        className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-[5px] border-[2.5px] transition active:scale-90"
+        style={t.done ? { backgroundColor: '#1FA34A', borderColor: '#1FA34A' } : { borderColor: '#14213D', backgroundColor: '#fff' }}
+      >
+        {t.done && (
+          <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden>
+            <path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
+      </button>
+      <div className="min-w-0 flex-1">
+        <button onClick={onEdit} className="block w-full text-left">
+          <span className={`block text-base leading-snug ${t.done ? 'text-[#6B7283]' : 'text-ink'}`}>{t.title}</span>
+          {meta && <span className="mt-0.5 block text-[13px]" style={{ color: MUTED }}>{meta}</span>}
+          {t.notes && (
+            <span className="mt-0.5 flex items-start gap-1 text-[13px] leading-snug" style={{ color: MUTED }}>
+              <Icon name="note" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span className="line-clamp-2 whitespace-pre-line">{t.notes}</span>
+            </span>
+          )}
+        </button>
+        {event && (
+          <button
+            onClick={() => onOpenEvent?.(event.id)}
+            className="mt-1 inline-flex items-center gap-1 rounded border-[1.5px] border-ink/70 bg-white px-1.5 py-0.5 text-xs font-bold"
+            aria-label={`For the ${event.title}. Open the event`}
+          >
+            <Icon name="events" className="h-3.5 w-3.5" /> {event.title}
+          </button>
+        )}
+      </div>
+      {t.done && (
+        <span className={`mt-0.5 shrink-0 rounded border-2 border-tota px-1.5 text-[11px] font-extrabold uppercase tracking-wide text-[#15803D] ${stamp ? 'tk-stamp' : '-rotate-6'}`} aria-hidden>
+          Ho gaya
+        </span>
+      )}
+    </li>
+  );
+}
+
 // Inline "add a task" row at the foot of the list — type, press Enter.
-function AddTaskRow({ onAdd }: { onAdd: (title: string) => Promise<void> }) {
+export function AddTaskRow({ onAdd, label = 'Add a task' }: { onAdd: (title: string) => Promise<void>; label?: string }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,7 +91,7 @@ function AddTaskRow({ onAdd }: { onAdd: (title: string) => Promise<void> }) {
     return (
       <button onClick={() => setOpen(true)} className="flex w-full items-center gap-3 py-3 text-left text-[15px] font-bold text-mor">
         <span className="grid h-6 w-6 place-items-center rounded-[5px] border-2 border-dashed border-mor"><Icon name="plus" className="h-3.5 w-3.5" /></span>
-        Add a task
+        {label}
       </button>
     );
   }
@@ -111,21 +169,59 @@ function PhaseLine({
   );
 }
 
+// Filter chips: every task, general ones, or one event's.
+function EventFilter({ events, counts, value, onChange }: {
+  events: WeddingEvent[];
+  counts: Map<string, number>;
+  value: string | null;
+  onChange: (v: string | null) => void;
+}) {
+  const chip = (key: string | null, label: string, n?: number) => {
+    const on = value === key;
+    return (
+      <button
+        key={key ?? 'all'}
+        onClick={() => onChange(key)}
+        aria-pressed={on}
+        className={`shrink-0 rounded-full border-2 px-3 py-1 text-sm font-bold transition ${on ? 'border-ink bg-ink text-white' : 'border-[#C9CDD6] bg-white text-ink hover:border-ink'}`}
+      >
+        {label}{n !== undefined && <span className={`ml-1 tabular-nums ${on ? 'text-haldi' : ''}`} style={on ? undefined : { color: MUTED }}>{n}</span>}
+      </button>
+    );
+  };
+  return (
+    <div role="group" aria-label="Show tasks for" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
+      {chip(null, 'All tasks')}
+      {chip('', 'General', counts.get('') ?? 0)}
+      {events.map((e) => chip(e.id, e.title || 'Untitled', counts.get(e.id) ?? 0))}
+    </div>
+  );
+}
+
 export function Checklist({
-  tasks, side, phaseNow, onToggle, onEdit, onAdd,
+  tasks, events, side, phaseNow, onToggle, onEdit, onAdd, onOpenEvent,
 }: {
+  events: WeddingEvent[];
+  onOpenEvent: (id: string) => void;
   tasks: Task[];
   side: Side;
   phaseNow: Phase | null; // where today falls on the timeline (null: no date yet)
   onToggle: (t: Task) => void;
   onEdit: (t: Task) => void;
-  onAdd: (phase: Phase, title: string) => Promise<void>;
+  onAdd: (phase: Phase, title: string, eventId: string) => Promise<void>;
 }) {
   const [picked, setPicked] = useState<Phase | null>(null);
+  const [only, setOnly] = useState<string | null>(null); // null: every task; '': general; else an event id
   const [justDone, setJustDone] = useState<string | null>(null); // the stamp only thumps on the task just ticked
   const selected = picked ?? phaseNow ?? '6-12m';
-  const mine = tasks.filter((t) => t.side === side);
-  const counts = PHASES.map(({ key }) => {
+  const byId = new Map(events.map((e) => [e.id, e]));
+  const eventOf = (t: Task) => byId.get(t.eventId) ?? null;
+  const linkOf = (t: Task) => (byId.has(t.eventId) ? t.eventId : ''); // a deleted event's tasks count as general
+  const sideTasks = tasks.filter((t) => t.side === side);
+  const counts = new Map<string, number>();
+  for (const t of sideTasks) counts.set(linkOf(t), (counts.get(linkOf(t)) ?? 0) + 1);
+  const mine = only === null ? sideTasks : sideTasks.filter((t) => linkOf(t) === only);
+  const phaseCounts = PHASES.map(({ key }) => {
     const ts = mine.filter((t) => t.phase === key);
     return { phase: key, open: ts.filter((t) => !t.done).length, total: ts.length };
   });
@@ -133,7 +229,7 @@ export function Checklist({
   const label = PHASES.find((p) => p.key === selected)!.label;
   const nowIndex = phaseNow ? PHASES.findIndex((p) => p.key === phaseNow) : -1;
   const selIndex = PHASES.findIndex((p) => p.key === selected);
-  const { open, total } = counts[selIndex];
+  const { open, total } = phaseCounts[selIndex];
   const status = selIndex === nowIndex ? { text: `You are here, ${total - open} of ${total} done`, color: '#15803D' }
     : selIndex < nowIndex && open > 0 ? { text: `Catch up: ${open} still open`, color: '#C21F35' }
     : total > 0 && open === 0 ? { text: 'Sab ho gaya! Everything here is done', color: '#15803D' }
@@ -141,7 +237,8 @@ export function Checklist({
 
   return (
     <div>
-      <PhaseLine counts={counts} phaseNow={phaseNow} selected={selected} onSelect={setPicked} />
+      <PhaseLine counts={phaseCounts} phaseNow={phaseNow} selected={selected} onSelect={setPicked} />
+      {events.length > 0 && <div className="mt-3"><EventFilter events={events} counts={counts} value={only} onChange={setOnly} /></div>}
 
       <Board color={SIDE_COLOR[side]} className="mt-5">
       <div role="tabpanel" aria-label={label}>
@@ -153,42 +250,25 @@ export function Checklist({
 
         <ul className="mt-2 divide-y divide-[#DCDFE4] border-b border-[#DCDFE4]">
           {list.map((t) => (
-            <li key={t.id} className="flex items-start gap-3 py-3">
-              <button
-                onClick={() => { setJustDone(t.done ? null : t.id); onToggle(t); }}
-                role="checkbox"
-                aria-checked={t.done}
-                aria-label={t.title}
-                className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-[5px] border-[2.5px] transition active:scale-90"
-                style={t.done ? { backgroundColor: '#1FA34A', borderColor: '#1FA34A' } : { borderColor: '#14213D', backgroundColor: '#fff' }}
-              >
-                {t.done && (
-                  <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden>
-                    <path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                )}
-              </button>
-              <button onClick={() => onEdit(t)} className="min-w-0 flex-1 text-left">
-                <span className={`block text-base leading-snug ${t.done ? 'text-[#6B7283]' : 'text-ink'}`}>{t.title}</span>
-                {t.notes && (
-                  <span className="mt-0.5 flex items-start gap-1 text-[13px] leading-snug" style={{ color: MUTED }}>
-                    <Icon name="note" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    <span className="line-clamp-2 whitespace-pre-line">{t.notes}</span>
-                  </span>
-                )}
-              </button>
-              {t.done && (
-                <span className={`mt-0.5 shrink-0 rounded border-2 border-tota px-1.5 text-[11px] font-extrabold uppercase tracking-wide text-[#15803D] ${t.id === justDone ? 'tk-stamp' : '-rotate-6'}`} aria-hidden>
-                  Ho gaya
-                </span>
-              )}
-            </li>
+            <TaskRow
+              key={t.id}
+              task={t}
+              event={eventOf(t)}
+              stamp={t.id === justDone}
+              onToggle={() => { setJustDone(t.done ? null : t.id); onToggle(t); }}
+              onEdit={() => onEdit(t)}
+              onOpenEvent={onOpenEvent}
+            />
           ))}
           {list.length === 0 && (
-            <li className="py-4 text-[15px]" style={{ color: MUTED }}>Nothing on {SIDE_LABEL[side].toLowerCase()}&rsquo;s list for this stretch yet.</li>
+            <li className="py-4 text-[15px]" style={{ color: MUTED }}>
+              {only === null ? `Nothing on ${SIDE_LABEL[side].toLowerCase()}’s list for this stretch yet.`
+                : only === '' ? 'No general tasks for this stretch.'
+                : `No ${byId.get(only)?.title ?? 'event'} tasks for this stretch on ${SIDE_LABEL[side].toLowerCase()}’s list.`}
+            </li>
           )}
         </ul>
-        <AddTaskRow onAdd={(title) => onAdd(selected, title)} />
+        <AddTaskRow onAdd={(title) => onAdd(selected, title, only ?? '')} label={only ? `Add a ${byId.get(only)?.title ?? ''} task` : undefined} />
       </div>
       </Board>
     </div>
@@ -199,16 +279,17 @@ const day = (t: number) => new Date(t);
 
 // Events as a timetable: date, then what/when/where, then who hosts.
 export function Events({
-  events, onEdit, onAdd, window: win,
+  events, tasks, onOpen, onAdd, top,
 }: {
-  events: WeddingEvent[];
-  onEdit: (e: WeddingEvent) => void;
+  events: ShownEvent[];
+  tasks: Task[];
+  onOpen: (e: ShownEvent) => void;
   onAdd: () => void;
-  window: React.ReactNode;
+  top: React.ReactNode; // the trip strip, or the shaadi window before there's a plan
 }) {
   return (
     <div className="space-y-5">
-      {win}
+      {top}
       <Board color="#D7263D">
         <h2 className="text-balance font-sign text-[1.75rem] leading-tight">Events</h2>
         <ol className="mt-2 divide-y divide-[#DCDFE4] border-y border-[#DCDFE4]">
@@ -217,7 +298,7 @@ export function Events({
             const past = t !== null && t < Date.now();
             return (
               <li key={e.id}>
-                <button onClick={() => onEdit(e)} className={`grid w-full grid-cols-[3.25rem_1fr] gap-3 py-3 text-left ${past ? 'opacity-55' : ''}`}>
+                <button onClick={() => onOpen(e)} data-event={e.title} className={`grid w-full grid-cols-[3.25rem_1fr] gap-3 py-3 text-left ${past ? 'opacity-55' : ''}`}>
                   <span className="flex flex-col items-center justify-center rounded-md border-2 border-ink bg-white py-1 leading-none">
                     {t !== null ? (
                       <>
@@ -239,11 +320,22 @@ export function Events({
                       {t !== null
                         ? `${day(t).toLocaleDateString('en-GB', { weekday: 'short' })} ${day(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}${e.venue ? `, ${e.venue}` : ''}`
                         : 'Tap to set the date and venue'}
+                      {e.planned && <span className="ml-1.5 rounded bg-[#E7F1FA] px-1 text-[11px] font-bold text-mor">date plan</span>}
                     </span>
                     <span className="mt-1 flex items-start gap-1 text-[13px]" style={{ color: e.menu.length ? '#14213D' : MUTED }}>
                       <Icon name="dish" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       <span className="line-clamp-2">{e.menu.length ? e.menu.join(', ') : 'No menu yet'}</span>
                     </span>
+                    {(() => {
+                      const mine = tasks.filter((t) => t.eventId === e.id);
+                      const done = mine.filter((t) => t.done).length;
+                      return (
+                        <span className="mt-0.5 flex items-center gap-1 text-[13px] font-bold" style={{ color: mine.length && done === mine.length ? '#15803D' : mine.length ? '#14213D' : MUTED }}>
+                          <Icon name="tasks" className="h-3.5 w-3.5 shrink-0" />
+                          {mine.length ? `${done} of ${mine.length} tasks done` : 'No tasks yet'}
+                        </span>
+                      );
+                    })()}
                   </span>
                 </button>
               </li>

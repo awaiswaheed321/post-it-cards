@@ -1,15 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import {
-  tasksByPhase, progress, rupeesShort, weddingDate, currentPhase, budgetTotals, guestTotals, sortEvents, nextEvent, parsePlanData, ofKind,
+  tasksByPhase, progress, rupeesShort, weddingDate, eventSlot, applyPlanDates, eventTasks, currentPhase, budgetTotals, guestTotals, sortEvents, nextEvent, parsePlanData, ofKind,
   type Task, type Target, type Expense, type Guest, type WeddingEvent, type PlanItem,
 } from '../lib/wedding-logic';
 import { seedItems } from '../lib/wedding-seed';
 
 const task = (id: string, over: Partial<Task> = {}): Task => ({
-  id, kind: 'task', side: 'together', phase: '6-12m', title: id, done: false, notes: '', order: 0, ...over,
+  id, kind: 'task', side: 'together', phase: '6-12m', title: id, done: false, notes: '', eventId: '', order: 0, ...over,
 });
 const event = (id: string, date: string, order = 0): WeddingEvent => ({
-  id, kind: 'event', side: 'together', title: id, date, venue: '', menu: [], order,
+  id, kind: 'event', side: 'together', title: id, date, venue: '', menu: [], dateFromPlan: true, order,
 });
 
 describe('tasksByPhase', () => {
@@ -86,7 +86,7 @@ describe('weddingDate + currentPhase', () => {
 
 describe('parsePlanData', () => {
   it('round-trips a valid task', () => {
-    const t = { kind: 'task', side: 'bride', phase: '1w', title: 'pack', done: true, notes: 'ask Ammi', order: 3 };
+    const t = { kind: 'task', side: 'bride', phase: '1w', title: 'pack', done: true, notes: 'ask Ammi', eventId: 'e9', order: 3 };
     expect(parsePlanData(JSON.stringify(t))).toEqual(t);
   });
   it('gives docs saved before notes/menu existed empty defaults', () => {
@@ -98,6 +98,11 @@ describe('parsePlanData', () => {
   it('keeps an event menu, dropping blanks and non-strings', () => {
     const e = parsePlanData(JSON.stringify({ kind: 'event', side: 'bride', title: 'Baraat', date: '', venue: '', order: 0, menu: ['Mutton korma', '', 3, 'Kheer'] }));
     expect(e).toMatchObject({ menu: ['Mutton korma', 'Kheer'] });
+  });
+  it('keeps a date plan’s picks, dropping non-strings', () => {
+    expect(parsePlanData(JSON.stringify({ kind: 'dates', side: 'together', order: 0, picks: ['honeymoon', 7, 'dawatein'] })))
+      .toEqual({ kind: 'dates', side: 'together', order: 0, picks: ['honeymoon', 'dawatein'] });
+    expect(parsePlanData(JSON.stringify({ kind: 'dates', side: 'together', order: 0 }))).toMatchObject({ picks: [] });
   });
   it('rejects garbage, unknown kinds, sides and phases', () => {
     expect(parsePlanData('not json')).toBeNull();
@@ -128,5 +133,37 @@ describe('rupeesShort', () => {
     expect(rupeesShort(12_500_000)).toBe('Rs 1.25 crore');
     expect(rupeesShort(350_000)).toBe('Rs 3.5 lakh');
     expect(rupeesShort(45_000)).toBe('Rs 45,000');
+  });
+});
+
+describe('events and the date plan', () => {
+  const days = { mayun: '2027-03-18', mehndi: '2027-03-19', nikkah: '2027-03-20', baraat: '2027-03-20', walima: '2027-03-21' };
+  it('recognises planned events by title, in common spellings', () => {
+    expect(['Mayun', 'Maiyun', 'Mayoon', 'Mehndi', 'Mehendi night', 'Nikkah', 'Nikah', 'Baraat', 'Barat', 'Walima', 'Valima', 'Dholki'].map(eventSlot))
+      .toEqual(['mayun', 'mayun', 'mayun', 'mehndi', 'mehndi', 'nikkah', 'nikkah', 'baraat', 'baraat', 'walima', 'walima', null]);
+  });
+  it('gives linked events their planned day, keeping their own time', () => {
+    const shown = applyPlanDates([event('Mehndi', ''), event('Baraat', '2027-03-13T20:30'), event('Dholki', '2027-03-01T18:00')], days);
+    expect(shown.map((e) => [e.date, e.planned])).toEqual([
+      ['2027-03-19T19:00', true], ['2027-03-20T20:30', true], ['2027-03-01T18:00', false],
+    ]);
+  });
+  it('leaves an event alone when its day is set by hand, or there is no plan', () => {
+    expect(applyPlanDates([{ ...event('Walima', '2027-04-02T19:00'), dateFromPlan: false }], days)[0])
+      .toMatchObject({ date: '2027-04-02T19:00', planned: false });
+    expect(applyPlanDates([event('Walima', '')], {})[0]).toMatchObject({ date: '', planned: false });
+  });
+  it('counts toward the Baraat before any earlier event', () => {
+    const shown = applyPlanDates([event('Mayun', ''), event('Baraat', '')], days);
+    expect(weddingDate(shown, null)).toBe(new Date('2027-03-20T19:00').getTime());
+  });
+  it('lists an event’s tasks by phase', () => {
+    const ts = [task('late', { eventId: 'e1', phase: '1w' }), task('early', { eventId: 'e1', phase: '6-12m' }), task('other', { eventId: 'e2' }), task('general')];
+    expect(eventTasks(ts, 'e1').map((t) => t.id)).toEqual(['early', 'late']);
+  });
+  it('defaults older docs: no event on tasks, plan dates on events', () => {
+    expect(parsePlanData(JSON.stringify({ kind: 'task', side: 'groom', phase: 'day', title: 'rings', done: false, order: 1 }))).toMatchObject({ eventId: '' });
+    expect(parsePlanData(JSON.stringify({ kind: 'event', side: 'groom', title: 'Walima', date: '', venue: '', order: 5 }))).toMatchObject({ dateFromPlan: true });
+    expect(parsePlanData(JSON.stringify({ kind: 'event', side: 'groom', title: 'Walima', date: '', venue: '', order: 5, dateFromPlan: false }))).toMatchObject({ dateFromPlan: false });
   });
 });

@@ -23,17 +23,23 @@ interface Base {
 }
 
 // `notes` is free text: reminders, who to call, what was agreed.
-export interface TaskData extends Base { kind: 'task'; phase: Phase; title: string; done: boolean; notes: string }
+// `eventId` ties a task to one event ('' = a general task).
+export interface TaskData extends Base { kind: 'task'; phase: Phase; title: string; done: boolean; notes: string; eventId: string }
 export interface ExpenseData extends Base { kind: 'expense'; title: string; estimate: number; paid: number }
 export interface GuestData extends Base { kind: 'guest'; name: string; heads: number; rsvp: Rsvp }
 // `date` is a local "YYYY-MM-DDTHH:mm" string (or '' until picked).
 // `menu` is the food served at the event, one dish per entry.
-export interface EventData extends Base { kind: 'event'; title: string; date: string; venue: string; menu: string[] }
+// `dateFromPlan`: when the title names a planned event (Mehndi, Baraat…), its
+// day comes from the Dates tab; false means you set the day by hand.
+export interface EventData extends Base { kind: 'event'; title: string; date: string; venue: string; menu: string[]; dateFromPlan: boolean }
 // The tentative wedding window, before exact event dates are fixed. One per plan.
 // Dates are local "YYYY-MM-DD"; `likely` is your best guess inside the window.
 export interface TargetData extends Base { kind: 'target'; from: string; to: string; likely: string; note: string }
 
-export type PlanData = TaskData | ExpenseData | GuestData | EventData | TargetData;
+// Which travel/wedding options you've picked (see lib/date-plan). One per plan.
+export interface DatesData extends Base { kind: 'dates'; picks: string[] }
+
+export type PlanData = TaskData | ExpenseData | GuestData | EventData | TargetData | DatesData;
 export type PlanItem<T extends PlanData = PlanData> = T & { id: string };
 
 export type Task = PlanItem<TaskData>;
@@ -41,6 +47,7 @@ export type Expense = PlanItem<ExpenseData>;
 export type Guest = PlanItem<GuestData>;
 export type WeddingEvent = PlanItem<EventData>;
 export type Target = PlanItem<TargetData>;
+export type DatePlan = PlanItem<DatesData>;
 
 const byOrder = (a: { order: number }, b: { order: number }) => a.order - b.order;
 
@@ -93,7 +100,7 @@ export function eventTime(date: string): number | null {
 }
 
 // Events in date order; undated ones keep their seed order at the end.
-export function sortEvents(events: WeddingEvent[]): WeddingEvent[] {
+export function sortEvents<T extends WeddingEvent>(events: T[]): T[] {
   return [...events].sort((a, b) => {
     const ta = eventTime(a.date);
     const tb = eventTime(b.date);
@@ -105,7 +112,7 @@ export function sortEvents(events: WeddingEvent[]): WeddingEvent[] {
 }
 
 // The soonest event that hasn't started yet.
-export function nextEvent(events: WeddingEvent[], now: number): WeddingEvent | null {
+export function nextEvent<T extends WeddingEvent>(events: T[], now: number): T | null {
   return sortEvents(events).find((e) => {
     const t = eventTime(e.date);
     return t !== null && t > now;
@@ -117,9 +124,54 @@ export function dayTime(day: string): number | null {
   return /^\d{4}-\d{2}-\d{2}$/.test(day) ? eventTime(`${day}T00:00`) : null;
 }
 
-// The date the plan counts toward: the first dated event if there is one,
-// otherwise the target's likely day, otherwise the start of the target window.
+// ---- Events ⇄ the date plan ----------------------------------------------
+
+// The events the Dates tab places, recognised by their title.
+export type PlanSlot = 'mayun' | 'mehndi' | 'nikkah' | 'baraat' | 'walima';
+const SLOT_WORDS: [PlanSlot, RegExp][] = [
+  ['mayun', /\bma[iy]+[ou]+n\b/i],
+  ['mehndi', /\bmehe?ndi\b/i],
+  ['nikkah', /\bnikk?ah?\b/i],
+  ['baraat', /\bbara+t\b/i],
+  ['walima', /\b[wv]alima\b/i],
+];
+export function eventSlot(title: string): PlanSlot | null {
+  return SLOT_WORDS.find(([, re]) => re.test(title))?.[0] ?? null;
+}
+// Used when an event has a planned day but no time of its own yet.
+const SLOT_TIME: Record<PlanSlot, string> = { mayun: '19:00', mehndi: '19:00', nikkah: '16:00', baraat: '19:00', walima: '19:00' };
+
+// An event as shown: `planned` is true when its day comes from the date plan.
+export type ShownEvent = WeddingEvent & { planned: boolean };
+
+// The planned day ('YYYY-MM-DD') each event would get, or null.
+export function plannedDay(e: { title: string }, days: Partial<Record<PlanSlot, string>>): string | null {
+  const slot = eventSlot(e.title);
+  return slot ? days[slot] ?? null : null;
+}
+
+// Give every plan-linked event its planned day, keeping its own time of day.
+export function applyPlanDates(events: WeddingEvent[], days: Partial<Record<PlanSlot, string>>): ShownEvent[] {
+  return events.map((e) => {
+    const day = e.dateFromPlan ? plannedDay(e, days) : null;
+    if (!day) return { ...e, planned: false };
+    const time = /T(\d{2}:\d{2})/.exec(e.date)?.[1] ?? SLOT_TIME[eventSlot(e.title)!];
+    return { ...e, date: `${day}T${time}`, planned: true };
+  });
+}
+
+// Tasks tied to each event (orphans of a deleted event count as general).
+export function eventTasks(tasks: Task[], eventId: string): Task[] {
+  return tasks.filter((t) => t.eventId === eventId).sort((a, b) =>
+    PHASES.findIndex((p) => p.key === a.phase) - PHASES.findIndex((p) => p.key === b.phase) || a.order - b.order);
+}
+
+// The date the plan counts toward: the Baraat if it has a date, else the
+// first dated event, otherwise the target's likely day, otherwise the start
+// of the target window.
 export function weddingDate(events: WeddingEvent[], target: Target | null): number | null {
+  const baraat = sortEvents(events).find((e) => eventSlot(e.title) === 'baraat' && eventTime(e.date) !== null);
+  if (baraat) return eventTime(baraat.date);
   const firstEvent = sortEvents(events).map((e) => eventTime(e.date)).find((t) => t !== null);
   if (firstEvent != null) return firstEvent;
   if (!target) return null;
@@ -154,7 +206,7 @@ export function parsePlanData(json: string): PlanData | null {
   switch (r.kind) {
     case 'task':
       if (!PHASES.some((p) => p.key === r.phase)) return null;
-      return { ...base, kind: 'task', phase: r.phase as Phase, title: str(r.title), done: r.done === true, notes: str(r.notes) };
+      return { ...base, kind: 'task', phase: r.phase as Phase, title: str(r.title), done: r.done === true, notes: str(r.notes), eventId: str(r.eventId) };
     case 'expense':
       return { ...base, kind: 'expense', title: str(r.title), estimate: num(r.estimate), paid: num(r.paid) };
     case 'guest':
@@ -166,9 +218,12 @@ export function parsePlanData(json: string): PlanData | null {
       return {
         ...base, kind: 'event', title: str(r.title), date: str(r.date), venue: str(r.venue),
         menu: Array.isArray(r.menu) ? r.menu.filter((d): d is string => typeof d === 'string' && d.trim() !== '') : [],
+        dateFromPlan: r.dateFromPlan !== false,
       };
     case 'target':
       return { ...base, kind: 'target', from: str(r.from), to: str(r.to), likely: str(r.likely), note: str(r.note) };
+    case 'dates':
+      return { ...base, kind: 'dates', picks: Array.isArray(r.picks) ? r.picks.filter((x): x is string => typeof x === 'string') : [] };
     default:
       return null;
   }
