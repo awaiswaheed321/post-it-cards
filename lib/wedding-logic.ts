@@ -33,7 +33,10 @@ export interface EventData extends Base { kind: 'event'; title: string; date: st
 // Dates are local "YYYY-MM-DD"; `likely` is your best guess inside the window.
 export interface TargetData extends Base { kind: 'target'; from: string; to: string; likely: string; note: string }
 
-export type PlanData = TaskData | ExpenseData | GuestData | EventData | TargetData;
+// Which travel/wedding options you've picked (see lib/date-plan). One per plan.
+export interface DatesData extends Base { kind: 'dates'; picks: string[] }
+
+export type PlanData = TaskData | ExpenseData | GuestData | EventData | TargetData | DatesData;
 export type PlanItem<T extends PlanData = PlanData> = T & { id: string };
 
 export type Task = PlanItem<TaskData>;
@@ -41,6 +44,7 @@ export type Expense = PlanItem<ExpenseData>;
 export type Guest = PlanItem<GuestData>;
 export type WeddingEvent = PlanItem<EventData>;
 export type Target = PlanItem<TargetData>;
+export type DatePlan = PlanItem<DatesData>;
 
 const byOrder = (a: { order: number }, b: { order: number }) => a.order - b.order;
 
@@ -169,6 +173,8 @@ export function parsePlanData(json: string): PlanData | null {
       };
     case 'target':
       return { ...base, kind: 'target', from: str(r.from), to: str(r.to), likely: str(r.likely), note: str(r.note) };
+    case 'dates':
+      return { ...base, kind: 'dates', picks: Array.isArray(r.picks) ? r.picks.filter((x): x is string => typeof x === 'string') : [] };
     default:
       return null;
   }

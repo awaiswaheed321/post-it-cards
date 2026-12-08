@@ -1,19 +1,22 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AuthUser } from '@/lib/types';
 import { addPlanItem, deletePlanItem, seedPlanOnce, subscribePlan, updatePlanItem } from '@/lib/wedding';
 import {
   SIDES, currentPhase, dayTime, eventTime, nextEvent, ofKind, progress, sortEvents, weddingDate,
   type PlanData, type PlanItem, type Side, type Target, type WeddingEvent,
 } from '@/lib/wedding-logic';
-import { WeddingSheet, SIDE_COLOR, SIDE_LABEL, SIDE_ON } from './WeddingSheet';
+import { WeddingSheet, SIDE_COLOR, SIDE_LABEL, SIDE_ON, type PlanData as SheetData } from './WeddingSheet';
 import { Budget, Checklist, Events, Guests } from './WeddingLists';
+import { Dates } from './WeddingDates';
+import { normalize, type OptionId } from '@/lib/date-plan';
 import { Icon, Jhalar, Phool, type IconName } from './WeddingArt';
 
-type Tab = 'tasks' | 'events' | 'budget' | 'guests';
+type Tab = 'tasks' | 'dates' | 'events' | 'budget' | 'guests';
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'tasks', label: 'Tasks', icon: 'tasks' },
+  { key: 'dates', label: 'Dates', icon: 'plane' },
   { key: 'events', label: 'Events', icon: 'events' },
   { key: 'budget', label: 'Budget', icon: 'budget' },
   { key: 'guests', label: 'Guests', icon: 'guests' },
@@ -170,7 +173,7 @@ export function Wedding({
   const [loading, setLoading] = useState(true);
   const [side, setSide] = useState<Side>('together');
   const [tab, setTab] = useState<Tab>('tasks');
-  const [sheet, setSheet] = useState<PlanData | PlanItem | null>(null);
+  const [sheet, setSheet] = useState<SheetData | PlanItem<SheetData> | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -230,6 +233,8 @@ export function Wedding({
   const guests = useMemo(() => ofKind(items, 'guest'), [items]);
   const events = useMemo(() => ofKind(items, 'event'), [items]);
   const target = useMemo(() => ofKind(items, 'target')[0] ?? null, [items]);
+  const datePlan = useMemo(() => ofKind(items, 'dates')[0] ?? null, [items]);
+  const picks = useMemo(() => normalize(datePlan?.picks), [datePlan]);
   const now = useNow();
   const wedding = weddingDate(events, target);
   const phaseNow = now !== null && wedding !== null ? currentPhase(now, wedding) : null;
@@ -242,7 +247,7 @@ export function Wedding({
     setError(`Couldn't ${what}. Check your connection and try again.`);
   };
 
-  const add = (data: PlanData) => addPlanItem(user.uid, data, encKey);
+  const add = async (data: PlanData) => { await addPlanItem(user.uid, data, encKey); };
   // Optimistic: show the change now; the live subscription confirms it.
   const update = async (item: PlanItem) => {
     const before = items.find((i) => i.id === item.id);
@@ -253,6 +258,18 @@ export function Wedding({
       if (before) setItems((prev) => prev.map((i) => (i.id === item.id ? before : i)));
       throw err;
     }
+  };
+  // One shared date plan. The first save creates it; saves run one after
+  // another so two quick taps can't create two plans.
+  const datesId = useRef<string | null>(null);
+  const datesQueue = useRef<Promise<void>>(Promise.resolve());
+  const saveDates = (next: Set<OptionId>) => {
+    const data = { kind: 'dates' as const, side: 'together' as const, order: 0, picks: [...next] };
+    datesQueue.current = datesQueue.current.then(async () => {
+      const id = datePlan?.id ?? datesId.current;
+      if (id) await update({ ...data, id });
+      else datesId.current = await addPlanItem(user.uid, data, encKey);
+    }).catch(fail('save your dates'));
   };
   const save = (item: PlanData | PlanItem) => ('id' in item ? update(item) : add(item));
   const order = () => Date.now();
@@ -310,7 +327,7 @@ export function Wedding({
           <p className="py-16 text-center font-sign text-2xl text-[#5A6275]">Loading your plan…</p>
         ) : (
           <div className="space-y-6">
-            {tab !== 'events' && (
+            {tab !== 'events' && tab !== 'dates' && (
               <SideBoards
                 side={side}
                 onPick={pickSide}
@@ -332,6 +349,7 @@ export function Wedding({
                 onAdd={(phase, title) => add({ kind: 'task', side, phase, title, done: false, notes: '', order: order() }).catch(fail('add that task'))}
               />
             )}
+            {tab === 'dates' && <Dates picks={picks} onSave={saveDates} />}
             {tab === 'events' && (
               <Events
                 events={events}
@@ -375,7 +393,7 @@ export function Wedding({
 
       <nav aria-label="Planner" className="fixed inset-x-0 bottom-0 z-40 bg-ink pb-[env(safe-area-inset-bottom)] text-white">
         <div className="tk-stripes h-1.5" aria-hidden />
-        <div className="mx-auto grid max-w-md grid-cols-4">
+        <div className="mx-auto grid max-w-md grid-cols-5">
           {TABS.map((t) => {
             const on = t.key === tab;
             return (

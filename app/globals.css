@@ -146,7 +146,13 @@
     from { transform: rotate(-14deg) scale(1.7); opacity: 0; }
     to { transform: rotate(-6deg) scale(1); opacity: 1; }
   }
-  @media (prefers-reduced-motion: reduce) { .tk-stamp { animation: none; } }
+  /* A date option the rules just switched for you glows turmeric, then fades. */
+  .tk-flash { animation: tk-flash 1.4s ease-out both; }
+  @keyframes tk-flash {
+    from { background-color: rgba(246, 184, 0, 0.55); }
+    to { background-color: transparent; }
+  }
+  @media (prefers-reduced-motion: reduce) { .tk-stamp, .tk-flash { animation: none; } }
   .wedding ::selection { background: #F6B800; color: #14213D; }
   .wedding :focus-visible {
     outline: 3px solid #0B6FB8;

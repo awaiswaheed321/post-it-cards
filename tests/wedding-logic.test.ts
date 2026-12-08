@@ -99,6 +99,11 @@ describe('parsePlanData', () => {
     const e = parsePlanData(JSON.stringify({ kind: 'event', side: 'bride', title: 'Baraat', date: '', venue: '', order: 0, menu: ['Mutton korma', '', 3, 'Kheer'] }));
     expect(e).toMatchObject({ menu: ['Mutton korma', 'Kheer'] });
   });
+  it('keeps a date plan’s picks, dropping non-strings', () => {
+    expect(parsePlanData(JSON.stringify({ kind: 'dates', side: 'together', order: 0, picks: ['honeymoon', 7, 'dawatein'] })))
+      .toEqual({ kind: 'dates', side: 'together', order: 0, picks: ['honeymoon', 'dawatein'] });
+    expect(parsePlanData(JSON.stringify({ kind: 'dates', side: 'together', order: 0 }))).toMatchObject({ picks: [] });
+  });
   it('rejects garbage, unknown kinds, sides and phases', () => {
     expect(parsePlanData('not json')).toBeNull();
     expect(parsePlanData(JSON.stringify({ kind: 'nope', side: 'bride', order: 0 }))).toBeNull();

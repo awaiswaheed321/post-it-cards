@@ -40,15 +40,18 @@ function payloadOf(item: PlanData | PlanItem): PlanData {
   return data as PlanData;
 }
 
-export async function addPlanItem(uid: string, item: PlanData, key: CryptoKey): Promise<void> {
+// Resolves to the new doc's id.
+export async function addPlanItem(uid: string, item: PlanData, key: CryptoKey): Promise<string> {
   const cipher = await encryptText(key, JSON.stringify(payloadOf(item)));
-  await setDoc(doc(collection(db, 'wedding')), {
+  const ref = doc(collection(db, 'wedding'));
+  await setDoc(ref, {
     authorUid: uid,
     cipher: cipher.ct,
     iv: cipher.iv,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  return ref.id;
 }
 
 export async function updatePlanItem(item: PlanItem, key: CryptoKey): Promise<void> {

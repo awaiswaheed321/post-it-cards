@@ -1,7 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { PHASES, SIDES, type Phase, type PlanData, type PlanItem, type Rsvp, type Side } from '@/lib/wedding-logic';
+import { PHASES, SIDES, type Phase, type PlanData as AnyPlanData, type PlanItem as AnyPlanItem, type DatesData, type Rsvp, type Side } from '@/lib/wedding-logic';
+
+// The date plan has its own screen (Dates tab), never this form.
+export type PlanData = Exclude<AnyPlanData, DatesData>;
+type PlanItem = AnyPlanItem<PlanData>;
 import { Icon } from './WeddingArt';
 
 export const SIDE_LABEL: Record<Side, string> = { bride: 'Bride', together: 'Together', groom: 'Groom' };
